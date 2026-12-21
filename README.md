@@ -1,4 +1,4 @@
-# LewapCloud Android
+# LewapCloud-Android-Client
 
 Native Android client for [LewapCloud](../LewapCloud), a private, self-hosted
 file storage service (Spring Boot backend + vanilla-JS web GUI).

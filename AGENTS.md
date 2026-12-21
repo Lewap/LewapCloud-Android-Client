@@ -1,4 +1,4 @@
-# AGENTS.md — LewapCloud Android Client
+# AGENTS.md — LewapCloud-Android-Client
 
 > **⚠️ KEEP THIS FILE UPDATED.** This is the API contract between the Android
 > client and the LewapCloud server, plus the client's stack decisions and
@@ -6,7 +6,7 @@
 > response shape, new error), update the contract section below **in the same
 > change set** — the server repo's `AGENTS.md` carries the reciprocal rule.
 
-LewapCloud-Android is the native client for **LewapCloud**, a private,
+LewapCloud-Android-Client is the native client for **LewapCloud**, a private,
 self-hosted file storage service. The server is a separate project (Spring Boot
 3.2, Java 17) that lives in the sibling repository `../LewapCloud` and is
 attached to this workspace as the `lewapcloud-server` OpenCode reference.
@@ -281,8 +281,9 @@ all-files list), photo gallery, background sync, push-style refresh.
 
 ## 9. Cross-repo sync rule
 
-- **Server API changed?** Update §3–§5 of this file in the same change set
-  (the server repo's `AGENTS.md` §10 carries the reciprocal reminder).
+- **Server API changed?** Update §3–§5 of this file in the same change set.
+  (Pending: add the reciprocal reminder to the server repo's `AGENTS.md` §10 —
+  a one-line change, not yet made.)
 - **Client conventions changed?** Update this file too.
 - When in doubt, read the server source via the `lewapcloud-server` reference
   rather than guessing — it is the source of truth.
