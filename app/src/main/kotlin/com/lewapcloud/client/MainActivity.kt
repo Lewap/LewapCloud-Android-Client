@@ -1,0 +1,100 @@
+package com.lewapcloud.client
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.lewapcloud.client.ui.RootViewModel
+import com.lewapcloud.client.ui.files.FileBrowserRoute
+import com.lewapcloud.client.ui.login.LoginRoute
+import com.lewapcloud.client.ui.search.SearchRoute
+import com.lewapcloud.client.ui.settings.SettingsRoute
+import com.lewapcloud.client.ui.theme.LewapCloudTheme
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            LewapCloudTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    LewapCloudNavHost()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LewapCloudNavHost() {
+    val navController = rememberNavController()
+    val rootViewModel: RootViewModel = hiltViewModel()
+    val session by rootViewModel.session.collectAsStateWithLifecycle()
+    val isLoaded by rootViewModel.isLoaded.collectAsStateWithLifecycle()
+
+    // Global guard: whenever the session disappears (explicit logout or a
+    // 401 caught by AuthInterceptor), fall back to the login screen.
+    LaunchedEffect(session, isLoaded) {
+        if (isLoaded && session == null && navController.currentDestination?.route != "login") {
+            navController.navigate("login") {
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
+        }
+    }
+
+    NavHost(navController = navController, startDestination = "splash") {
+        composable("splash") {
+            LaunchedEffect(Unit) {
+                rootViewModel.awaitLoadedAndValidated()
+                val target = if (rootViewModel.session.value != null) "files" else "login"
+                navController.navigate(target) {
+                    popUpTo("splash") { inclusive = true }
+                }
+            }
+            SplashScreen()
+        }
+        composable("login") {
+            LoginRoute(navController)
+        }
+        composable("settings") {
+            SettingsRoute(navController)
+        }
+        composable("files") {
+            FileBrowserRoute(navController)
+        }
+        composable("search") {
+            SearchRoute(navController)
+        }
+    }
+}
+
+@Composable
+private fun SplashScreen() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("LewapCloud", style = MaterialTheme.typography.headlineMedium)
+        CircularProgressIndicator(modifier = Modifier.padding(top = 24.dp))
+    }
+}
