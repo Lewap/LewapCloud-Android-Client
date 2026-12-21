@@ -282,8 +282,9 @@ all-files list), photo gallery, background sync, push-style refresh.
 ## 9. Cross-repo sync rule
 
 - **Server API changed?** Update §3–§5 of this file in the same change set.
-  (Pending: add the reciprocal reminder to the server repo's `AGENTS.md` §10 —
-  a one-line change, not yet made.)
+  The server repo's `AGENTS.md` §10 carries the reciprocal reminder: server
+  changes the client depends on (REST API, request/response shapes, auth,
+  error codes) must update this contract in the same change.
 - **Client conventions changed?** Update this file too.
 - When in doubt, read the server source via the `lewapcloud-server` reference
   rather than guessing — it is the source of truth.
