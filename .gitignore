@@ -1,0 +1,23 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration (SDK path, machine-specific)
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+
+# Native build artifacts
+.externalNativeBuild/
+.cxx/
+
+# Signing material — never commit
+*.keystore
+*.jks
+
+# OS
+.DS_Store
