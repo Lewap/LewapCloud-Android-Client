@@ -42,7 +42,7 @@ fun LoginRoute(
 
     LaunchedEffect(session) {
         if (session != null) {
-            navController.navigate("files") {
+            navController.navigate(viewModel.postLoginTarget()) {
                 popUpTo("login") { inclusive = true }
             }
         }
