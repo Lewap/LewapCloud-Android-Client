@@ -2,6 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Legacy save-to-Downloads path on API 26–28; API 29+ uses MediaStore
+         (no permission). Downloaded files are saved to the public Downloads
+         folder (AGENTS.md §7). -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <application
         android:name=".LewapCloudApp"
