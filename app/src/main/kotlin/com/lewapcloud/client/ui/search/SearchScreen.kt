@@ -16,14 +16,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,10 +35,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -44,6 +54,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lewapcloud.client.data.remote.dto.FileItemDto
+import com.lewapcloud.client.ui.common.TransferProgressRow
+import com.lewapcloud.client.ui.common.rememberDownloadAction
 import com.lewapcloud.client.util.FileFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,8 +65,25 @@ fun SearchRoute(
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Handles the WRITE_EXTERNAL_STORAGE request on API 26–28 before saving.
+    val downloadAction = rememberDownloadAction(
+        onDownload = viewModel::download,
+        onPermissionDenied = {
+            viewModel.showMessage("Storage permission is required to save downloads")
+        },
+    )
+
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.consumeMessage()
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Search") },
@@ -80,6 +109,11 @@ fun SearchRoute(
             )
             HorizontalDivider()
 
+            state.downloadProgress?.let { progress ->
+                TransferProgressRow("Downloading ${progress.name}", progress.sentBytes, progress.totalBytes)
+                HorizontalDivider()
+            }
+
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -101,7 +135,11 @@ fun SearchRoute(
                 }
                 else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(state.results, key = { it.id }) { item ->
-                        SearchResultRow(item = item, onClick = { viewModel.open(item) })
+                        SearchResultRow(
+                            item = item,
+                            onClick = { viewModel.open(item) },
+                            onDownload = { downloadAction(item) },
+                        )
                     }
                 }
             }
@@ -110,7 +148,12 @@ fun SearchRoute(
 }
 
 @Composable
-private fun SearchResultRow(item: FileItemDto, onClick: () -> Unit) {
+private fun SearchResultRow(
+    item: FileItemDto,
+    onClick: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -154,6 +197,26 @@ private fun SearchResultRow(item: FileItemDto, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (!item.isFolder) {
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${item.name}")
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Download") },
+                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onDownload()
+                        },
+                    )
+                }
+            }
         }
     }
 }

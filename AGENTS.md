@@ -254,6 +254,12 @@ Certificate topology:
   save to app-specific cache/downloads, then hand to the OS via `FileProvider`
   + `ACTION_VIEW` with the correct MIME type (the GUI does the same via Web
   Share API).
+- **Saving files**: the "Download" action streams the same endpoint into the
+  device's public Downloads folder with a progress row — `MediaStore.Downloads`
+  with `IS_PENDING` on API 29+ (no permission, OS resolves duplicate names);
+  on API 26–28, write to `DIRECTORY_DOWNLOADS` + insert a MediaStore row,
+  requesting `WRITE_EXTERNAL_STORAGE` at runtime. One foreground download at a
+  time; new downloads are ignored while one is in flight.
 - **Folder navigation**: `parentId`-based; root = omitted `parentId`. Keep a
   breadcrumb stack client-side.
 - **Read-only mode**: when browsing another user's files (admin `ownerId`),
@@ -269,7 +275,9 @@ Certificate topology:
 2. Server URL settings screen
 3. File browser: folder navigation, breadcrumbs, list with icons/sizes/dates
 4. Upload (single file, progress)
-5. Download + open via share/`ACTION_VIEW`
+5. Download + open via share/`ACTION_VIEW`; save to the device's public
+   Downloads folder (MediaStore on API 29+, legacy path + runtime
+   `WRITE_EXTERNAL_STORAGE` on 26–28), with progress
 6. Rename, delete (with confirmation)
 7. Search
 8. Auto-logout on 401

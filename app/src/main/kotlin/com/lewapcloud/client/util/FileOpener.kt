@@ -45,7 +45,7 @@ class FileOpener @Inject constructor(
 
     private fun writeToCache(input: java.io.InputStream, name: String): File {
         val dir = File(context.cacheDir, "downloads").apply { mkdirs() }
-        val safeName = name.substringAfterLast('/').substringAfterLast('\\').ifBlank { "download" }
+        val safeName = sanitizeFileName(name)
         val file = File(dir, safeName)
         input.use { source ->
             file.outputStream().use { sink ->
@@ -67,21 +67,5 @@ class FileOpener @Inject constructor(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
-    }
-
-    private fun guessMime(name: String): String {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        return when (ext) {
-            "jpg", "jpeg" -> "image/jpeg"
-            "png" -> "image/png"
-            "gif" -> "image/gif"
-            "webp" -> "image/webp"
-            "mp4" -> "video/mp4"
-            "mkv" -> "video/x-matroska"
-            "mp3" -> "audio/mpeg"
-            "pdf" -> "application/pdf"
-            "txt", "md" -> "text/plain"
-            else -> "application/octet-stream"
-        }
     }
 }

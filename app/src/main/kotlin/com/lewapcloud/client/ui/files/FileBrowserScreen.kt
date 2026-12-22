@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.InsertDriveFile
@@ -42,7 +43,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -65,6 +65,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lewapcloud.client.data.remote.dto.FileItemDto
+import com.lewapcloud.client.ui.common.TransferProgressRow
+import com.lewapcloud.client.ui.common.rememberDownloadAction
 import com.lewapcloud.client.util.FileFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,6 +89,14 @@ fun FileBrowserRoute(
     ) { uri ->
         if (uri != null) viewModel.upload(uri)
     }
+
+    // Handles the WRITE_EXTERNAL_STORAGE request on API 26–28 before saving.
+    val downloadAction = rememberDownloadAction(
+        onDownload = viewModel::download,
+        onPermissionDenied = {
+            viewModel.showMessage("Storage permission is required to save downloads")
+        },
+    )
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -159,7 +169,12 @@ fun FileBrowserRoute(
             HorizontalDivider()
 
             state.uploadProgress?.let { progress ->
-                UploadProgressRow(progress)
+                TransferProgressRow("Uploading ${progress.name}", progress.sentBytes, progress.totalBytes)
+                HorizontalDivider()
+            }
+
+            state.downloadProgress?.let { progress ->
+                TransferProgressRow("Downloading ${progress.name}", progress.sentBytes, progress.totalBytes)
                 HorizontalDivider()
             }
 
@@ -182,6 +197,7 @@ fun FileBrowserRoute(
                             onClick = {
                                 if (item.isFolder) viewModel.openFolder(item) else viewModel.open(item)
                             },
+                            onDownload = { downloadAction(item) },
                             onRename = { renameTarget = item },
                             onDelete = { deleteTarget = item },
                         )
@@ -308,39 +324,10 @@ private fun BreadcrumbRow(
 }
 
 @Composable
-private fun UploadProgressRow(progress: UploadProgress) {
-    val fraction = if (progress.totalBytes > 0) {
-        (progress.sentBytes.toFloat() / progress.totalBytes).coerceIn(0f, 1f)
-    } else {
-        null
-    }
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(
-            "Uploading ${progress.name}",
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        LinearProgressIndicator(
-            progress = { fraction ?: 0f },
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        )
-        Text(
-            if (progress.totalBytes > 0) {
-                "${FileFormat.formatSize(progress.sentBytes)} / ${FileFormat.formatSize(progress.totalBytes)}"
-            } else {
-                FileFormat.formatSize(progress.sentBytes)
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
 private fun FileRow(
     item: FileItemDto,
     onClick: () -> Unit,
+    onDownload: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -387,6 +374,16 @@ private fun FileRow(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
             ) {
+                if (!item.isFolder) {
+                    DropdownMenuItem(
+                        text = { Text("Download") },
+                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onDownload()
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Rename") },
                     onClick = {

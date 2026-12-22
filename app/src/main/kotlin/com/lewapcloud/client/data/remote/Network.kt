@@ -77,14 +77,22 @@ suspend fun <T> apiCall(block: suspend () -> T): ApiResult<T> = try {
 
 private fun httpErrorMessage(e: HttpException): String {
     if (e.code() == 401) return "Session expired — please log in again."
-    val body: ResponseBody? = e.response()?.errorBody()
+    return apiErrorMessage(e.response()?.errorBody()?.string(), "Request failed (HTTP ${e.code()})")
+}
+
+/**
+ * Parses the uniform `{"error": ...}` body (AGENTS.md §3) of a non-2xx
+ * response. Used for endpoints that return `Response<T>` (Retrofit does not
+ * throw [HttpException] for those), e.g. the download endpoint.
+ */
+internal fun apiErrorMessage(body: String?, fallback: String): String {
     if (body != null) {
         try {
-            val parsed = errorJson.decodeFromString<ApiErrorResponse>(body.string())
+            val parsed = errorJson.decodeFromString<ApiErrorResponse>(body)
             if (parsed.error.isNotBlank()) return parsed.error
         } catch (_: Exception) {
             // fall through to the generic message
         }
     }
-    return "Request failed (HTTP ${e.code()})"
+    return fallback
 }

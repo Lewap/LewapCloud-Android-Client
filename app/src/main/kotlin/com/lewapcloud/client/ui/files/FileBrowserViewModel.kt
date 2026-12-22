@@ -10,6 +10,8 @@ import com.lewapcloud.client.data.remote.StreamingRequestBody
 import com.lewapcloud.client.data.remote.apiCall
 import com.lewapcloud.client.data.remote.dto.FileItemDto
 import com.lewapcloud.client.data.remote.dto.RenameRequest
+import com.lewapcloud.client.util.DownloadProgress
+import com.lewapcloud.client.util.FileDownloader
 import com.lewapcloud.client.util.FileOpener
 import com.lewapcloud.client.util.NameValidator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,6 +42,7 @@ data class FileBrowserUiState(
     val error: String? = null,
     val message: String? = null,
     val uploadProgress: UploadProgress? = null,
+    val downloadProgress: DownloadProgress? = null,
     val openingFile: Boolean = false,
 ) {
     val currentParentId: Long? get() = crumbs.last().id
@@ -51,6 +54,7 @@ class FileBrowserViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: ApiService,
     private val fileOpener: FileOpener,
+    private val fileDownloader: FileDownloader,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FileBrowserUiState())
@@ -191,6 +195,32 @@ class FileBrowserViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Saves [item] to the device's Downloads folder. Ignored while another
+     * download is in flight (single foreground download at a time).
+     */
+    fun download(item: FileItemDto) {
+        if (item.isFolder) return
+        if (_state.value.downloadProgress != null) return
+        val name = item.name
+        viewModelScope.launch {
+            _state.update { it.copy(downloadProgress = DownloadProgress(name, 0L, item.size)) }
+            val result = fileDownloader.download(item) { sent, total ->
+                _state.update { s ->
+                    s.copy(downloadProgress = s.downloadProgress?.copy(sentBytes = sent, totalBytes = total))
+                }
+            }
+            _state.update { s ->
+                when (result) {
+                    is ApiResult.Success -> s.copy(downloadProgress = null, message = "Saved \"$name\" to Downloads")
+                    is ApiResult.Error -> s.copy(downloadProgress = null, message = result.message)
+                }
+            }
+        }
+    }
+
+    fun showMessage(message: String) = _state.update { it.copy(message = message) }
 
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
