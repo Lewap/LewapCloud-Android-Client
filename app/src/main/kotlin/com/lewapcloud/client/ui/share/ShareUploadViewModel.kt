@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lewapcloud.client.data.local.LastShareFolderStore
 import com.lewapcloud.client.data.local.SharedFile
 import com.lewapcloud.client.data.local.ShareInbox
 import com.lewapcloud.client.data.remote.ApiResult
@@ -41,17 +42,18 @@ data class ConflictRequest(
 
 data class ShareUploadUiState(
     val files: List<ShareFileUi> = emptyList(),
-    val targetCrumbs: List<Crumb> = listOf(Crumb(null, "Home")),
-    val pickerOpen: Boolean = false,
-    val pickerFolders: List<FileItemDto> = emptyList(),
-    val pickerLoading: Boolean = false,
+    /** Breadcrumb path of the folder currently being browsed; last entry = save target. */
+    val crumbs: List<Crumb> = listOf(Crumb(null, "Home")),
+    val folders: List<FileItemDto> = emptyList(),
+    val loading: Boolean = false,
     val conflict: ConflictRequest? = null,
     val uploading: Boolean = false,
     val message: String? = null,
     val finished: Boolean = false,
 ) {
-    val targetParentId: Long? get() = targetCrumbs.last().id
-    val canGoUp: Boolean get() = targetCrumbs.size > 1
+    val targetParentId: Long? get() = crumbs.last().id
+    val targetName: String get() = crumbs.last().name
+    val canGoUp: Boolean get() = crumbs.size > 1
     val allHandled: Boolean
         get() = files.isNotEmpty() &&
             files.all { it.status != ShareFileStatus.PENDING && it.status != ShareFileStatus.UPLOADING }
@@ -61,6 +63,7 @@ data class ShareUploadUiState(
 class ShareUploadViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val shareInbox: ShareInbox,
+    private val lastFolderStore: LastShareFolderStore,
     private val api: ApiService,
 ) : ViewModel() {
 
@@ -79,73 +82,100 @@ class ShareUploadViewModel @Inject constructor(
                 },
             )
         }
+        viewModelScope.launch { restoreLastFolder() }
     }
 
-    // --- Folder picker ---
+    // --- Folder browsing (inline; the save target is wherever we are) ---
 
-    fun openPicker() {
-        _state.update { it.copy(pickerOpen = true) }
-        loadPickerFolder()
+    /**
+     * Opens the folder the user last saved into. The stored path is re-walked
+     * from root so breadcrumb names stay current; if any folder in the path
+     * was deleted, we fall back to root and forget the stale path.
+     */
+    private suspend fun restoreLastFolder() {
+        val ids = lastFolderStore.load()
+        if (ids.isEmpty()) {
+            loadCurrentFolder()
+            return
+        }
+        _state.update { it.copy(loading = true) }
+        val crumbs = mutableListOf(Crumb(null, "Home"))
+        var parentId: Long? = null
+        var valid = true
+        for (id in ids) {
+            val result = apiCall { api.listFiles(parentId) }
+            val match = (result as? ApiResult.Success)?.data
+                ?.firstOrNull { it.id == id && it.isFolder }
+            if (match == null) {
+                valid = false
+                break
+            }
+            crumbs.add(Crumb(match.id, match.name))
+            parentId = id
+        }
+        if (!valid) {
+            lastFolderStore.save(emptyList())
+            crumbs.clear()
+            crumbs.add(Crumb(null, "Home"))
+        }
+        _state.update { it.copy(crumbs = crumbs) }
+        loadCurrentFolder()
     }
 
-    fun closePicker() = _state.update { it.copy(pickerOpen = false) }
-
-    private fun loadPickerFolder() {
-        val parentId = _state.value.targetCrumbs.last().id
+    private fun loadCurrentFolder() {
+        val parentId = _state.value.targetParentId
         viewModelScope.launch {
-            _state.update { it.copy(pickerLoading = true) }
+            _state.update { it.copy(loading = true) }
             val result = apiCall { api.listFiles(parentId) }
             _state.update { s ->
                 when (result) {
                     is ApiResult.Success -> s.copy(
-                        pickerFolders = result.data.filter { it.isFolder }
+                        folders = result.data.filter { it.isFolder }
                             .sortedBy { it.name.lowercase() },
-                        pickerLoading = false,
+                        loading = false,
                     )
-                    is ApiResult.Error -> s.copy(pickerLoading = false, message = result.message)
+                    is ApiResult.Error -> s.copy(loading = false, message = result.message)
                 }
             }
         }
     }
 
-    fun pickerOpenFolder(item: FileItemDto) {
-        if (!item.isFolder) return
-        _state.update { it.copy(targetCrumbs = it.targetCrumbs + Crumb(item.id, item.name)) }
-        loadPickerFolder()
+    fun openFolder(item: FileItemDto) {
+        if (!item.isFolder || _state.value.uploading) return
+        _state.update { it.copy(crumbs = it.crumbs + Crumb(item.id, item.name)) }
+        loadCurrentFolder()
     }
 
-    fun pickerGoUp() {
-        if (!_state.value.canGoUp) return
-        _state.update { it.copy(targetCrumbs = it.targetCrumbs.dropLast(1)) }
-        loadPickerFolder()
+    fun goUp() {
+        if (!_state.value.canGoUp || _state.value.uploading) return
+        _state.update { it.copy(crumbs = it.crumbs.dropLast(1)) }
+        loadCurrentFolder()
     }
 
-    fun pickerNavigateToCrumb(index: Int) {
-        if (index >= _state.value.targetCrumbs.size - 1) return
-        _state.update { it.copy(targetCrumbs = it.targetCrumbs.take(index + 1)) }
-        loadPickerFolder()
+    fun navigateToCrumb(index: Int) {
+        if (index >= _state.value.crumbs.size - 1 || _state.value.uploading) return
+        _state.update { it.copy(crumbs = it.crumbs.take(index + 1)) }
+        loadCurrentFolder()
     }
 
-    fun createFolderInPicker(name: String) {
+    fun createFolder(name: String) {
         val trimmed = name.trim()
         NameValidator.validate(trimmed)?.let { invalid ->
             _state.update { it.copy(message = invalid) }
             return
         }
-        val parentId = _state.value.targetCrumbs.last().id
+        val parentId = _state.value.targetParentId
         viewModelScope.launch {
             val result = apiCall { api.createFolder(trimmed, parentId) }
             when (result) {
                 is ApiResult.Success -> {
                     _state.update { it.copy(message = "Folder \"${result.data.name}\" created") }
-                    loadPickerFolder()
+                    loadCurrentFolder()
                 }
                 is ApiResult.Error -> _state.update { it.copy(message = result.message) }
             }
         }
     }
-
-    fun selectFolder() = _state.update { it.copy(pickerOpen = false) }
 
     // --- Upload ---
 
@@ -159,19 +189,19 @@ class ShareUploadViewModel @Inject constructor(
     }
 
     /**
-     * Uploads [indexes] one by one against the currently selected folder.
+     * Uploads [indexes] one by one against the folder captured at batch start.
      * Stops early on a 409 conflict (the UI takes over) or when the user
      * cancels; other errors mark the file FAILED and continue.
      */
     private suspend fun uploadSequentially(indexes: List<Int>) {
         _state.update { it.copy(uploading = true, message = null) }
+        val parentId = _state.value.targetParentId
         for (index in indexes) {
             val file = _state.value.files[index].shared
             if (file.size > MAX_UPLOAD_BYTES) {
                 updateFile(index) { it.copy(status = ShareFileStatus.FAILED, error = "Exceeds the 100 MB upload limit") }
                 continue
             }
-            val parentId = _state.value.targetParentId
             updateFile(index) { it.copy(status = ShareFileStatus.UPLOADING, sentBytes = 0L, error = null) }
             val part = StreamingRequestBody.asUploadPart(
                 context, Uri.fromFile(file.cachedFile), file.displayName,
@@ -234,7 +264,7 @@ class ShareUploadViewModel @Inject constructor(
                     _state.update { it.copy(message = invalid) }
                     return
                 }
-                _state.update { it.copy(conflict = null) }
+                _state.update { it.copy(conflict = null, uploading = true) }
                 viewModelScope.launch {
                     val file = _state.value.files[conflict.fileIndex].shared
                     val parentId = _state.value.targetParentId
@@ -268,6 +298,7 @@ class ShareUploadViewModel @Inject constructor(
                             updateFile(conflict.fileIndex) {
                                 it.copy(status = ShareFileStatus.FAILED, error = result.message)
                             }
+                            _state.update { it.copy(uploading = false) }
                             finishIfDone()
                         }
                     }
@@ -277,17 +308,21 @@ class ShareUploadViewModel @Inject constructor(
     }
 
     private fun finishIfDone() {
-        _state.update { s ->
-            if (!s.allHandled) return@update s
-            val saved = s.files.count { it.status == ShareFileStatus.DONE }
-            val skipped = s.files.count { it.status == ShareFileStatus.SKIPPED }
-            val failed = s.files.count { it.status == ShareFileStatus.FAILED }
-            val summary = buildString {
-                append("Saved $saved")
-                if (skipped > 0) append(", skipped $skipped")
-                if (failed > 0) append(", failed $failed")
-            }
-            s.copy(uploading = false, finished = true, message = summary)
+        val snapshot = _state.value
+        if (!snapshot.allHandled) return
+        val saved = snapshot.files.count { it.status == ShareFileStatus.DONE }
+        val skipped = snapshot.files.count { it.status == ShareFileStatus.SKIPPED }
+        val failed = snapshot.files.count { it.status == ShareFileStatus.FAILED }
+        val summary = buildString {
+            append("Saved $saved")
+            if (skipped > 0) append(", skipped $skipped")
+            if (failed > 0) append(", failed $failed")
+        }
+        _state.update { it.copy(uploading = false, finished = true, message = summary) }
+        if (saved > 0) {
+            // Remember this folder as the starting point for the next share.
+            val path = snapshot.crumbs.drop(1).mapNotNull { it.id }
+            viewModelScope.launch { lastFolderStore.save(path) }
         }
         if (_state.value.finished) shareInbox.clear()
     }

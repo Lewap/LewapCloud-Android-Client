@@ -1,7 +1,7 @@
 package com.lewapcloud.client.ui.share
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
@@ -27,12 +27,12 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -54,8 +54,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lewapcloud.client.util.FileFormat
-import com.lewapcloud.client.ui.files.Crumb
 
+/**
+ * Share-target screen: browses the folder tree inline (the save target is
+ * wherever the user currently is) and lists the shared files to upload.
+ * Opens in the folder the user last saved into.
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ShareUploadRoute(
@@ -88,35 +92,111 @@ fun ShareUploadRoute(
         topBar = { TopAppBar(title = { Text("Save to LewapCloud") }) },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding),
         ) {
-            Text(
-                "Choose a location, then save the shared file(s) to your LewapCloud account.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-
-            // Target location row.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Location", style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        state.targetCrumbs.joinToString(" / ") { it.name },
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            // Folder navigation: up / breadcrumbs / new folder.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.canGoUp) {
+                    IconButton(onClick = viewModel::goUp) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Up one folder",
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    state.crumbs.forEachIndexed { index, crumb ->
+                        if (index > 0) {
+                            Text(
+                                "/",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = { viewModel.navigateToCrumb(index) }) {
+                            Text(
+                                crumb.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = if (index == state.crumbs.lastIndex) {
+                                    MaterialTheme.typography.titleSmall
+                                } else {
+                                    MaterialTheme.typography.bodyMedium
+                                },
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = { showNewFolderDialog = true }) {
+                    Icon(
+                        Icons.Filled.CreateNewFolder,
+                        contentDescription = "New folder",
                     )
                 }
-                OutlinedButton(onClick = viewModel::openPicker) { Text("Change") }
             }
-            Spacer(Modifier.height(16.dp))
             HorizontalDivider()
-            Spacer(Modifier.height(8.dp))
 
+            // Folder tree (drill in by tapping) + the shared files to save.
             LazyColumn(modifier = Modifier.weight(1f)) {
+                if (state.loading) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(120.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                } else {
+                    items(state.folders, key = { "folder-${it.id}" }) { folder ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.openFolder(folder) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                folder.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (state.folders.isEmpty()) {
+                        item {
+                            Text(
+                                "No subfolders — save here or create one",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Text(
+                        "Files to save",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 items(state.files, key = { it.shared.cachedFile.name }) { file ->
                     ShareFileRow(file)
                 }
@@ -125,34 +205,29 @@ fun ShareUploadRoute(
             if (state.files.isEmpty()) {
                 Button(
                     onClick = viewModel::dismiss,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
                 ) {
                     Text("Done")
                 }
             } else {
                 Button(
                     onClick = viewModel::save,
-                    enabled = !state.uploading && state.files.any { it.status == ShareFileStatus.PENDING },
-                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.uploading && !state.loading &&
+                        state.files.any { it.status == ShareFileStatus.PENDING },
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
                 ) {
-                    Text(if (state.uploading) "Saving…" else "Save")
+                    Text(
+                        if (state.uploading) {
+                            "Saving…"
+                        } else {
+                            "Save to \"${state.targetName}\""
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
-    }
-
-    if (state.pickerOpen) {
-        FolderPickerDialog(
-            crumbs = state.targetCrumbs,
-            folders = state.pickerFolders,
-            loading = state.pickerLoading,
-            onOpenFolder = viewModel::pickerOpenFolder,
-            onGoUp = viewModel::pickerGoUp,
-            onNavigateToCrumb = viewModel::pickerNavigateToCrumb,
-            onNewFolder = { showNewFolderDialog = true },
-            onSelect = viewModel::selectFolder,
-            onDismiss = viewModel::closePicker,
-        )
     }
 
     if (showNewFolderDialog) {
@@ -171,7 +246,7 @@ fun ShareUploadRoute(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.createFolderInPicker(folderName)
+                        viewModel.createFolder(folderName)
                         showNewFolderDialog = false
                     },
                 ) { Text("Create") }
@@ -192,7 +267,7 @@ fun ShareUploadRoute(
             text = {
                 Column {
                     Text(
-                        "\"${conflict.originalName}\" already exists in the selected folder.",
+                        "\"${conflict.originalName}\" already exists in this folder.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.height(12.dp))
@@ -227,7 +302,7 @@ fun ShareUploadRoute(
 @Composable
 private fun ShareFileRow(file: ShareFileUi) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -297,116 +372,6 @@ private fun ShareFileRow(file: ShareFileUi) {
             }
         }
     }
-}
-
-/** Modal folder-tree browser: tap a folder to drill in, crumbs/up to go back. */
-@Composable
-private fun FolderPickerDialog(
-    crumbs: List<Crumb>,
-    folders: List<com.lewapcloud.client.data.remote.dto.FileItemDto>,
-    loading: Boolean,
-    onOpenFolder: (com.lewapcloud.client.data.remote.dto.FileItemDto) -> Unit,
-    onGoUp: () -> Unit,
-    onNavigateToCrumb: (Int) -> Unit,
-    onNewFolder: () -> Unit,
-    onSelect: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Choose location") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (crumbs.size > 1) {
-                        IconButton(onClick = onGoUp) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Up one folder",
-                            )
-                        }
-                    }
-                    Text(
-                        crumbs.joinToString(" / ") { it.name },
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onNewFolder) {
-                        Icon(
-                            Icons.Filled.CreateNewFolder,
-                            contentDescription = null,
-                            modifier = Modifier.height(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("New")
-                    }
-                }
-                HorizontalDivider()
-                if (loading) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(120.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        androidx.compose.material3.CircularProgressIndicator()
-                    }
-                } else if (folders.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(120.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "No subfolders — save here or create one",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    LazyColumn(modifier = Modifier.height(240.dp)) {
-                        items(folders, key = { it.id }) { folder ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenFolder(folder) }
-                                    .padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    Icons.Filled.Folder,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    folder.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onSelect) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Select")
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.height(18.dp),
-                    )
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }
 
 private fun iconForMime(mimeType: String?) = when {
