@@ -3,6 +3,7 @@ package com.lewapcloud.client.ui.login
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lewapcloud.client.data.local.SessionManager
+import com.lewapcloud.client.data.local.ShareInbox
 import com.lewapcloud.client.data.remote.ApiService
 import com.lewapcloud.client.data.remote.ApiResult
 import com.lewapcloud.client.data.remote.apiCall
@@ -26,12 +27,18 @@ data class LoginUiState(
 class LoginViewModel @Inject constructor(
     private val api: ApiService,
     private val sessionManager: SessionManager,
+    private val shareInbox: ShareInbox,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
 
     val session: StateFlow<SessionManager.Session?> = sessionManager.session
+
+    /** Where to go after a successful login: the share-upload flow when
+     *  files were shared into the app, otherwise the file browser. */
+    fun postLoginTarget(): String =
+        if (shareInbox.pending.value.isNotEmpty()) "share_upload" else "files"
 
     fun onUsernameChange(value: String) = _state.update { it.copy(username = value, error = null) }
     fun onPasswordChange(value: String) = _state.update { it.copy(password = value, error = null) }

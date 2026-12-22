@@ -88,8 +88,17 @@ class StreamingRequestBody(
             context: Context,
             uri: Uri,
             onProgress: ((Long) -> Unit)? = null,
+        ): MultipartBody.Part = asUploadPart(context, uri, displayName(context, uri), onProgress)
+
+        /** Same as [asUploadPart] but with an explicit part filename (share
+         *  uploads use cached copies whose display name is tracked separately,
+         *  and conflict resolution may rename the file before upload). */
+        fun asUploadPart(
+            context: Context,
+            uri: Uri,
+            name: String,
+            onProgress: ((Long) -> Unit)? = null,
         ): MultipartBody.Part {
-            val name = displayName(context, uri)
             val body = StreamingRequestBody(context, uri, mimeType(context, uri), onProgress)
             return MultipartBody.Part.createFormData("file", name, body)
         }

@@ -1,5 +1,6 @@
 package com.lewapcloud.client
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,18 +23,30 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.lewapcloud.client.data.local.ShareInbox
 import com.lewapcloud.client.ui.RootViewModel
 import com.lewapcloud.client.ui.files.FileBrowserRoute
 import com.lewapcloud.client.ui.login.LoginRoute
 import com.lewapcloud.client.ui.search.SearchRoute
 import com.lewapcloud.client.ui.settings.SettingsRoute
+import com.lewapcloud.client.ui.share.ShareUploadRoute
 import com.lewapcloud.client.ui.theme.LewapCloudTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var shareInbox: ShareInbox
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Capture shared files before anything else: the content-URI grant
+        // must be copied to cache while the grant is still alive.
+        if (intent?.action in listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) {
+            shareInbox.storeIntent(intent!!)
+        }
         setContent {
             LewapCloudTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -65,7 +78,12 @@ private fun LewapCloudNavHost() {
         composable("splash") {
             LaunchedEffect(Unit) {
                 rootViewModel.awaitLoadedAndValidated()
-                val target = if (rootViewModel.session.value != null) "files" else "login"
+                val loggedIn = rootViewModel.session.value != null
+                val target = when {
+                    loggedIn && rootViewModel.hasPendingShares() -> "share_upload"
+                    loggedIn -> "files"
+                    else -> "login"
+                }
                 navController.navigate(target) {
                     popUpTo("splash") { inclusive = true }
                 }
@@ -83,6 +101,9 @@ private fun LewapCloudNavHost() {
         }
         composable("search") {
             SearchRoute(navController)
+        }
+        composable("share_upload") {
+            ShareUploadRoute(navController)
         }
     }
 }
