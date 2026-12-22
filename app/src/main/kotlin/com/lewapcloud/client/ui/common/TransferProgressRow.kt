@@ -10,7 +10,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lewapcloud.client.util.DownloadProgress
 import com.lewapcloud.client.util.FileFormat
+
+/** "Downloading photo.jpg" or "Downloading photo.jpg (2/5)" for batches. */
+fun downloadLabel(progress: DownloadProgress): String =
+    if (progress.count > 1) {
+        "Downloading ${progress.name} (${progress.current}/${progress.count})"
+    } else {
+        "Downloading ${progress.name}"
+    }
 
 /**
  * Shared progress row for uploads and downloads: label, determinate bar

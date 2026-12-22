@@ -17,39 +17,40 @@ import com.lewapcloud.client.data.remote.dto.FileItemDto
 /**
  * Returns a click handler for the "Download" action that transparently
  * requests WRITE_EXTERNAL_STORAGE first on API 26–28 (the legacy save path
- * needs it; API 29+ uses MediaStore and needs no permission). On denial,
- * [onPermissionDenied] is invoked so the caller can explain via snackbar.
+ * needs it; API 29+ uses MediaStore and needs no permission). Works for
+ * single files and batches alike. On denial, [onPermissionDenied] is invoked
+ * so the caller can explain via snackbar.
  */
 @Composable
 fun rememberDownloadAction(
-    onDownload: (FileItemDto) -> Unit,
+    onDownload: (List<FileItemDto>) -> Unit,
     onPermissionDenied: () -> Unit,
-): (FileItemDto) -> Unit {
+): (List<FileItemDto>) -> Unit {
     val context = LocalContext.current
-    var pendingItem by remember { mutableStateOf<FileItemDto?>(null) }
+    var pendingItems by remember { mutableStateOf<List<FileItemDto>?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        val item = pendingItem
-        pendingItem = null
+        val items = pendingItems
+        pendingItems = null
         when {
-            item == null -> Unit
-            granted -> onDownload(item)
+            items == null -> Unit
+            granted -> onDownload(items)
             else -> onPermissionDenied()
         }
     }
 
-    return { item ->
+    return { items ->
         val needsPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(
                 context, Manifest.permission.WRITE_EXTERNAL_STORAGE
             ) != PackageManager.PERMISSION_GRANTED
         if (needsPermission) {
-            pendingItem = item
+            pendingItems = items
             permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
-            onDownload(item)
+            onDownload(items)
         }
     }
 }

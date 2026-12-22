@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -33,9 +35,11 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -66,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lewapcloud.client.data.remote.dto.FileItemDto
 import com.lewapcloud.client.ui.common.TransferProgressRow
+import com.lewapcloud.client.ui.common.downloadLabel
 import com.lewapcloud.client.ui.common.rememberDownloadAction
 import com.lewapcloud.client.util.FileFormat
 
@@ -92,7 +97,7 @@ fun FileBrowserRoute(
 
     // Handles the WRITE_EXTERNAL_STORAGE request on API 26–28 before saving.
     val downloadAction = rememberDownloadAction(
-        onDownload = viewModel::download,
+        onDownload = viewModel::downloadAll,
         onPermissionDenied = {
             viewModel.showMessage("Storage permission is required to save downloads")
         },
@@ -105,60 +110,85 @@ fun FileBrowserRoute(
         }
     }
 
+    // In selection mode the system back button exits selection instead of navigating.
+    BackHandler(enabled = state.selectionMode) { viewModel.clearSelection() }
+
     // System back pops the folder stack instead of exiting the app.
-    BackHandler(enabled = state.canGoUp) { viewModel.goUp() }
+    BackHandler(enabled = !state.selectionMode && state.canGoUp) { viewModel.goUp() }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        state.crumbs.last().name,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    if (state.canGoUp) {
-                        IconButton(onClick = { viewModel.goUp() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up one folder")
+            if (state.selectionMode) {
+                TopAppBar(
+                    title = { Text("${state.selection.size} selected") },
+                    navigationIcon = {
+                        IconButton(onClick = { viewModel.clearSelection() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Exit selection")
                         }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { navController.navigate("search") }) {
-                        Icon(Icons.Filled.Search, contentDescription = "Search")
-                    }
-                    IconButton(onClick = { navController.navigate("settings") }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                    }
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("New folder") },
-                            leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                showNewFolderDialog = true
-                            },
+                    },
+                    actions = {
+                        IconButton(onClick = { viewModel.selectAllFiles() }) {
+                            Icon(Icons.Filled.SelectAll, contentDescription = "Select all")
+                        }
+                        IconButton(
+                            onClick = { downloadAction(state.selectedFiles) },
+                            enabled = state.selectedFiles.isNotEmpty() && state.downloadProgress == null,
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = "Download selected")
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Text(
+                            state.crumbs.last().name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        DropdownMenuItem(
-                            text = { Text("Upload file") },
-                            leadingIcon = { Icon(Icons.Filled.UploadFile, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                uploadLauncher.launch(arrayOf("*/*"))
-                            },
-                        )
-                    }
-                },
-            )
+                    },
+                    navigationIcon = {
+                        if (state.canGoUp) {
+                            IconButton(onClick = { viewModel.goUp() }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up one folder")
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { navController.navigate("search") }) {
+                            Icon(Icons.Filled.Search, contentDescription = "Search")
+                        }
+                        IconButton(onClick = { navController.navigate("settings") }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        }
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("New folder") },
+                                leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showNewFolderDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Upload file") },
+                                leadingIcon = { Icon(Icons.Filled.UploadFile, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    uploadLauncher.launch(arrayOf("*/*"))
+                                },
+                            )
+                        }
+                    },
+                )
+            }
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -174,7 +204,11 @@ fun FileBrowserRoute(
             }
 
             state.downloadProgress?.let { progress ->
-                TransferProgressRow("Downloading ${progress.name}", progress.sentBytes, progress.totalBytes)
+                TransferProgressRow(
+                    downloadLabel(progress),
+                    progress.sentBytes,
+                    progress.totalBytes,
+                )
                 HorizontalDivider()
             }
 
@@ -194,10 +228,19 @@ fun FileBrowserRoute(
                     items(state.items, key = { it.id }) { item ->
                         FileRow(
                             item = item,
+                            selectionMode = state.selectionMode,
+                            selected = item.id in state.selection,
                             onClick = {
-                                if (item.isFolder) viewModel.openFolder(item) else viewModel.open(item)
+                                when {
+                                    state.selectionMode -> viewModel.toggleSelection(item)
+                                    item.isFolder -> viewModel.openFolder(item)
+                                    else -> viewModel.open(item)
+                                }
                             },
-                            onDownload = { downloadAction(item) },
+                            onLongClick = {
+                                if (!item.isFolder) viewModel.toggleSelection(item)
+                            },
+                            onDownload = { downloadAction(listOf(item)) },
                             onRename = { renameTarget = item },
                             onDelete = { deleteTarget = item },
                         )
@@ -326,7 +369,10 @@ private fun BreadcrumbRow(
 @Composable
 private fun FileRow(
     item: FileItemDto,
+    selectionMode: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onDownload: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -335,20 +381,28 @@ private fun FileRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = iconFor(item),
-            contentDescription = null,
-            tint = if (item.isFolder) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-        Spacer(Modifier.width(16.dp))
+        if (selectionMode) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onClick() },
+                enabled = !item.isFolder,
+            )
+        } else {
+            Icon(
+                imageVector = iconFor(item),
+                contentDescription = null,
+                tint = if (item.isFolder) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Spacer(Modifier.width(16.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 item.name,
@@ -366,38 +420,40 @@ private fun FileRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Box {
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${item.name}")
-            }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-            ) {
-                if (!item.isFolder) {
+        if (!selectionMode) {
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${item.name}")
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    if (!item.isFolder) {
+                        DropdownMenuItem(
+                            text = { Text("Download") },
+                            leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onDownload()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
-                        text = { Text("Download") },
-                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                        text = { Text("Rename") },
                         onClick = {
                             menuExpanded = false
-                            onDownload()
+                            onRename()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text("Rename") },
-                    onClick = {
-                        menuExpanded = false
-                        onRename()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                    onClick = {
-                        menuExpanded = false
-                        onDelete()
-                    },
-                )
             }
         }
     }

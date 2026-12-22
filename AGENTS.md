@@ -260,6 +260,11 @@ Certificate topology:
   on API 26–28, write to `DIRECTORY_DOWNLOADS` + insert a MediaStore row,
   requesting `WRITE_EXTERNAL_STORAGE` at runtime. One foreground download at a
   time; new downloads are ignored while one is in flight.
+- **Multi-select download**: long-press a file to enter selection mode (files
+  only — folders can't be selected); the toolbar offers select-all and
+  "download selected", which saves the chosen files sequentially with
+  `(i/N)` progress. Selection is cleared on navigation, new search, or when
+  the batch finishes.
 - **Folder navigation**: `parentId`-based; root = omitted `parentId`. Keep a
   breadcrumb stack client-side.
 - **Read-only mode**: when browsing another user's files (admin `ownerId`),

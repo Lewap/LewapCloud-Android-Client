@@ -18,11 +18,16 @@ import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Progress of one in-flight download (UI state, mirrors UploadProgress). */
+/**
+ * Progress of one in-flight download (UI state, mirrors UploadProgress).
+ * [current]/[count] identify the item within a multi-file batch (1-based).
+ */
 data class DownloadProgress(
     val name: String,
     val sentBytes: Long,
     val totalBytes: Long,
+    val current: Int = 1,
+    val count: Int = 1,
 )
 
 /**
