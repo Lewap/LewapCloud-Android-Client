@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import coil3.ImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.lewapcloud.client.data.local.SessionManager
 import com.lewapcloud.client.data.remote.ApiService
 import com.lewapcloud.client.data.remote.AuthInterceptor
@@ -84,4 +86,19 @@ object NetworkModule {
     @Singleton
     fun provideApiService(retrofit: Retrofit): ApiService =
         retrofit.create(ApiService::class.java)
+
+    /**
+     * Coil 3 image loader for the photo gallery. It reuses the app's
+     * authenticated OkHttp client, so thumbnail/preview requests carry the
+     * Bearer token and follow the configured server URL (AGENTS.md §6–§7).
+     * Installed into Coil's singleton in MainActivity.onCreate.
+     */
+    @Provides
+    @Singleton
+    fun provideImageLoader(@ApplicationContext context: Context, client: OkHttpClient): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = client))
+            }
+            .build()
 }

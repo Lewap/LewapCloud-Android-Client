@@ -55,6 +55,17 @@ interface ApiService {
     @GET("api/files/folders")
     suspend fun listFolders(): List<FileItemDto>
 
+    /**
+     * Photo grid source (AGENTS.md §5.2): the caller's own image files,
+     * newest first, paginated. The end of the list is signalled by a short
+     * page (`data.size < size`); there is no total count.
+     */
+    @GET("api/files/photos")
+    suspend fun getPhotos(
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 50,
+    ): List<FileItemDto>
+
     @POST("api/files")
     suspend fun createFolder(
         @Query("name") name: String,

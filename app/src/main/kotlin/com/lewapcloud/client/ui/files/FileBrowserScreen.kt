@@ -69,6 +69,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.lewapcloud.client.data.remote.dto.FileItemDto
+import com.lewapcloud.client.ui.common.StoragePhotosSwitcher
 import com.lewapcloud.client.ui.common.TransferProgressRow
 import com.lewapcloud.client.ui.common.downloadLabel
 import com.lewapcloud.client.ui.common.rememberDownloadAction
@@ -141,18 +142,25 @@ fun FileBrowserRoute(
                 )
             } else {
                 TopAppBar(
-                    title = {
-                        Text(
-                            state.crumbs.last().name,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    // No title: the Storage|Photos switcher identifies the
+                    // mode and the breadcrumb row below shows the folder path.
+                    title = {},
                     navigationIcon = {
-                        if (state.canGoUp) {
-                            IconButton(onClick = { viewModel.goUp() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up one folder")
+                        // The switcher lives in the navigationIcon slot so it stays
+                        // anchored on the left — the same position it has on the
+                        // Photos screen. The back button sits to its left when
+                        // available.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (state.canGoUp) {
+                                IconButton(onClick = { viewModel.goUp() }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Up one folder")
+                                }
                             }
+                            StoragePhotosSwitcher(
+                                photosSelected = false,
+                                onStorageClick = { /* already here */ },
+                                onPhotosClick = { navController.navigate("photos") },
+                            )
                         }
                     },
                     actions = {

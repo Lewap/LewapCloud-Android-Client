@@ -20,13 +20,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import com.lewapcloud.client.data.local.ShareInbox
 import com.lewapcloud.client.ui.RootViewModel
 import com.lewapcloud.client.ui.files.FileBrowserRoute
 import com.lewapcloud.client.ui.login.LoginRoute
+import com.lewapcloud.client.ui.photos.PhotoGalleryRoute
+import com.lewapcloud.client.ui.photos.PhotoViewerRoute
 import com.lewapcloud.client.ui.search.SearchRoute
 import com.lewapcloud.client.ui.settings.SettingsRoute
 import com.lewapcloud.client.ui.share.ShareUploadRoute
@@ -40,8 +46,15 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var shareInbox: ShareInbox
 
+    @Inject
+    lateinit var imageLoader: ImageLoader
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Install the Hilt-provided Coil loader (authenticated OkHttp client)
+        // into Coil's singleton; the gallery uses the singleton AsyncImage
+        // overload. setSafe tolerates repeated calls.
+        SingletonImageLoader.setSafe { imageLoader }
         // Capture shared files before anything else: the content-URI grant
         // must be copied to cache while the grant is still alive.
         if (intent?.action in listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) {
@@ -98,6 +111,18 @@ private fun LewapCloudNavHost() {
         }
         composable("files") {
             FileBrowserRoute(navController)
+        }
+        composable("photos") {
+            PhotoGalleryRoute(navController)
+        }
+        composable(
+            route = "photos/viewer/{fileId}",
+            arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
+        ) { entry ->
+            // StringType + manual parse keeps the route version-proof; a
+            // malformed id simply pops back to the grid.
+            val fileId = entry.arguments?.getString("fileId")?.toLongOrNull()
+            PhotoViewerRoute(navController, fileId)
         }
         composable("search") {
             SearchRoute(navController)

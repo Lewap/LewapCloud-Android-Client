@@ -35,7 +35,7 @@ here, read the server reference (priority order):
 | Networking     | *decide at scaffold:* Retrofit2 + OkHttp + kotlinx.serialization (recommended) or Ktor client |
 | DI             | *decide at scaffold:* Hilt (recommended) or manual DI          |
 | Local storage  | DataStore Preferences for server URL + session token (token is a bearer credential; note the tradeoff) |
-| Image loading  | Coil (recommended)                                             |
+| Image loading  | Coil 3 (`coil-compose` + `coil-network-okhttp`, reusing the authenticated OkHttp client); pinch-zoom via `net.engawapg.lib:zoomable` (pinned 2.11.1 for Kotlin 2.3.x) |
 | minSdk         | 26 (recommended; network-security-config trust anchors need ≥24) |
 | targetSdk      | 35 (recommended)                                               |
 | Package name   | *decide with user at scaffold* (server uses `com.example.lewapcloud`) |
@@ -158,6 +158,8 @@ auto-renews on activity) but useful for long-lived foreground sessions.
 | `GET /api/files/root` | query `ownerId` (optional, admin only) | 200 `[FileItem]` | 403 |
 | `GET /api/files/folders` | — (caller's own folders only; no `ownerId`) | 200 `[FileItem]` | — |
 | `GET /api/files/all` | — (**admin only**; flat list of every user's files, newest first) | 200 `[FileItem]` | 403 non-admin |
+| `GET /api/files/photos` | query `page` (default 0), `size` (default 50) — caller's own image files only (`fileType='file'` AND `mimeType LIKE 'image/%'`), `createdAt DESC`; no `ownerId` in Phase 1 | 200 `[FileItem]` (bare array; see pagination note) | — |
+| `GET /api/files/{id}/thumbnail` | query `size` (default 512; snaps to 256/512/1024) | 200 `image/jpeg` + `Cache-Control: max-age=1d, private`; **falls back to the original bytes** when the image can't be decoded server-side (e.g. HEIC) | 404 not found / not owned |
 | `POST /api/files` | **query params** `name` (required), `parentId` (optional) — creates a folder | 201 `FileItem` (`isFolder: true`) | 400 invalid name; 409 duplicate sibling |
 | `POST /api/files/upload` | multipart/form-data, part name **`file`**, query `parentId` (optional) | 201 `FileItem` | 400 invalid name; 409 duplicate; 413 >100 MB |
 | `GET /api/files/{id}/download` | — | 200 binary, `Content-Disposition: attachment` (UTF-8 filename), `application/octet-stream` | 400 folder; 404 not found / not owned / content missing |
@@ -170,6 +172,13 @@ requires admin; a non-admin passing any other id gets **403** (rejected, not
 silently ignored). Admins reading another user's files get 404 (not 403) when
 the file doesn't exist or isn't theirs — same for rename/delete ownership
 failures.
+
+Photos pagination: `GET /api/files/photos` returns a bare `[FileItem]` array
+paginated with `page`/`size`; the server clamps `page >= 0` and `size` to
+1–200 (invalid values are clamped, never rejected with 400). The end of the
+list is signalled by a short page (`data.size < size`) — there is no total
+count. Thumbnails are generated server-side on first request (disk cache,
+sizes 256/512/1024) and deleted together with the file.
 
 ### 5.3 Search — `/api/search/**` (token required)
 
@@ -288,7 +297,15 @@ Certificate topology:
 8. Auto-logout on 401
 
 Phase 2 (later): admin panel (user management, "viewing as" other users,
-all-files list), photo gallery, background sync, push-style refresh.
+all-files list), background sync, push-style refresh.
+
+Implemented beyond the original MVP (feature `feature/photo-gallery`):
+**Photos tab** — Proton-Drive-style image gallery switchable from Storage
+(segmented control in the top app bar of both screens): 3-column grid with
+server-generated thumbnails + infinite scroll (`GET /api/files/photos`), and
+a fullscreen swipeable viewer (pager + pinch/double-tap zoom via `zoomable`,
+full-res via `GET /api/files/{id}/preview`, open / download / delete, tap to
+toggle chrome). Albums are deferred to a later phase.
 
 ---
 
