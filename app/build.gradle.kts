@@ -87,8 +87,12 @@ dependencies {
   // Local storage
   implementation(libs.androidx.datastore.preferences)
 
-  // Image loading
+  // Image loading (Coil 3 + OkHttp engine so the authenticated client is reused)
   implementation(libs.coil.compose)
+  implementation(libs.coil.network.okhttp)
+
+  // Pinch-zoom for the photo viewer
+  implementation(libs.zoomable)
 
   // Unit tests
   testImplementation(libs.junit)
