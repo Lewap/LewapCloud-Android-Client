@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lewapcloud.client.data.local.SessionManager
 import com.lewapcloud.client.data.remote.ApiResult
 import com.lewapcloud.client.data.remote.ApiService
 import com.lewapcloud.client.data.remote.StreamingRequestBody
@@ -17,8 +18,11 @@ import com.lewapcloud.client.util.NameValidator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -59,10 +63,23 @@ class FileBrowserViewModel @Inject constructor(
     private val api: ApiService,
     private val fileOpener: FileOpener,
     private val fileDownloader: FileDownloader,
+    private val sessionManager: SessionManager,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FileBrowserUiState())
     val state: StateFlow<FileBrowserUiState> = _state.asStateFlow()
+
+    /**
+     * ADMIN role gates the admin entry points (the file-browser "Backup"
+     * menu item). The server enforces admin rights anyway — hiding is UX.
+     */
+    val isAdmin: StateFlow<Boolean> = sessionManager.session
+        .map { it?.role == "ADMIN" }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            sessionManager.session.value?.role == "ADMIN",
+        )
 
     init {
         refresh()

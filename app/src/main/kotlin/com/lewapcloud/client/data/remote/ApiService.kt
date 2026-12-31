@@ -1,5 +1,9 @@
 package com.lewapcloud.client.data.remote
 
+import com.lewapcloud.client.data.remote.dto.BackupStatusDto
+import com.lewapcloud.client.data.remote.dto.BackupTargetDto
+import com.lewapcloud.client.data.remote.dto.BackupTargetRequest
+import com.lewapcloud.client.data.remote.dto.BackupTestResponse
 import com.lewapcloud.client.data.remote.dto.FileItemDto
 import com.lewapcloud.client.data.remote.dto.LoginRequest
 import com.lewapcloud.client.data.remote.dto.LoginResponse
@@ -99,4 +103,38 @@ interface ApiService {
         @Query("q") q: String,
         @Query("ownerId") ownerId: Long? = null,
     ): List<FileItemDto>
+
+    // --- Admin: backup (ADMIN only; AGENTS.md §5.6) ---
+
+    @GET("api/admin/backup/status")
+    suspend fun getBackupStatus(): BackupStatusDto
+
+    /**
+     * Triggers a backup run in the background (202). The optional [target]
+     * restricts the run to one target name; 409 if a run is already in
+     * progress, 400 for an unknown target.
+     */
+    @POST("api/admin/backup/run")
+    suspend fun runBackup(@Query("target") target: String?): MessageResponse
+
+    @GET("api/admin/backup/targets")
+    suspend fun listBackupTargets(): List<BackupTargetDto>
+
+    @POST("api/admin/backup/targets")
+    suspend fun createBackupTarget(@Body request: BackupTargetRequest): BackupTargetDto
+
+    /** Name is immutable — the server rejects a changed name with 400. */
+    @PUT("api/admin/backup/targets/{id}")
+    suspend fun updateBackupTarget(
+        @Path("id") id: Long,
+        @Body request: BackupTargetRequest,
+    ): BackupTargetDto
+
+    /** 204 on success; files already backed up on the target host are NOT deleted. */
+    @DELETE("api/admin/backup/targets/{id}")
+    suspend fun deleteBackupTarget(@Path("id") id: Long)
+
+    /** Immediate reachability probe; the result is recorded in the backup state. */
+    @POST("api/admin/backup/targets/{id}/test")
+    suspend fun testBackupTarget(@Path("id") id: Long): BackupTestResponse
 }

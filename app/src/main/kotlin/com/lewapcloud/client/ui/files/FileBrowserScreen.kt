@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Description
@@ -82,6 +83,7 @@ fun FileBrowserRoute(
     viewModel: FileBrowserViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     // Dialog state: which file the rename/delete dialogs target.
@@ -193,6 +195,18 @@ fun FileBrowserRoute(
                                     uploadLauncher.launch(arrayOf("*/*"))
                                 },
                             )
+                            if (isAdmin) {
+                                // Quick deep link to the admin backup screen
+                                // (the server enforces admin rights anyway).
+                                DropdownMenuItem(
+                                    text = { Text("Backup") },
+                                    leadingIcon = { Icon(Icons.Filled.Backup, contentDescription = null) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        navController.navigate("admin/backup")
+                                    },
+                                )
+                            }
                         }
                     },
                 )

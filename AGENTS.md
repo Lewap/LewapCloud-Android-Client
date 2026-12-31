@@ -206,6 +206,66 @@ sanitized server-side. Pre-validate on the client for better UX, but treat the
 server as the source of truth. Duplicate = same name among siblings in the same
 folder → 409.
 
+### 5.6 Admin backup (admin only)
+
+All endpoints live under `/api/admin/backup`, require the bearer token, and
+are **admin-only** (enforced server-side; the client hides the UI for
+`role != "ADMIN"` — UX, not security). The web GUI's backup panel is a plain
+client of this contract; the Android app mirrors it.
+
+| Endpoint | Request | Success | Errors |
+| -------- | ------- | ------- | ------ |
+| `GET /status` | — | 200 `BackupStatus` (below) | — |
+| `POST /run` | query `target` (optional; restricts the run to one target name) | **202** `{"message"}` — run starts in the background, bypassing the due-gate | 409 "A backup run is already in progress"; 400 unknown target |
+| `GET /targets` | — | 200 `[BackupTarget]` (below) | — |
+| `POST /targets` | body `BackupTargetRequest` | 201 `BackupTarget` | 400 validation; 409 duplicate name |
+| `PUT /targets/{id}` | body `BackupTargetRequest` — **name is immutable** (keys the backup state and remote snapshots) | 200 `BackupTarget` | 400 name change / validation; 404 unknown id |
+| `DELETE /targets/{id}` | — | **204** (no body) — saved state is removed, files already backed up on the target host are **NOT** deleted | 404 unknown id |
+| `POST /targets/{id}/test` | — | 200 `{"ok": true}` or `{"ok": false, "error": "..."}` — immediate reachability probe, recorded in the backup state | 404 unknown id |
+
+**Note:** the test endpoint's failure body is `{"ok": false, "error": "..."}`,
+**not** the uniform `{"error": ...}` shape (§3) — handle it separately.
+
+`BackupStatus` (GET /status):
+
+```json
+{
+  "schedulerEnabled": true,
+  "running": false,
+  "checkIntervalMs": 60000,
+  "backupIntervalMs": 3600000,
+  "keepSnapshots": 7,
+  "targets": [
+    {
+      "name": "nas", "host": "192.168.1.10", "port": 22, "enabled": true,
+      "lastProbeOk": true, "lastProbeAt": "2026-12-31T10:00:00",
+      "lastSuccess": "2026-12-31T09:00:00",
+      "lastError": null, "lastErrorAt": null
+    }
+  ]
+}
+```
+
+`BackupTarget` (GET /targets item; also the 201/200 response of POST/PUT):
+
+```json
+{ "id": 1, "name": "nas", "host": "192.168.1.10", "port": 22,
+  "user": "backup", "keyPath": "", "remotePath": "/backups/lewap", "enabled": true }
+```
+
+`BackupTargetRequest` (POST/PUT body): same fields minus `id`. Server
+validation (400): `name` required on create, ≤255 chars; `host`, `user`,
+`remotePath` required; `remotePath` must be absolute (start with `/`);
+`port` 1–65535 (defaults to 22); `keyPath` optional; `host`/`user`/`keyPath`/
+`remotePath`/`name` must not contain whitespace or control characters (they
+are interpolated into rsync/ssh argument strings). The client pre-validates
+with the same rules (`BackupViewModel.validateTarget`).
+
+Per-target state inside `BackupStatus.targets` is merged onto the target
+records **by `name`** (the web GUI does the same). Timestamps are ISO-8601
+local strings without timezone — parse like `FileItem.createdAt` (§4). The
+client polls `GET /status` every 5 s while the backup screen is resumed.
+
 ---
 
 ## 6. TLS / certificate trust (required)
@@ -306,6 +366,17 @@ server-generated thumbnails + infinite scroll (`GET /api/files/photos`), and
 a fullscreen swipeable viewer (pager + pinch/double-tap zoom via `zoomable`,
 full-res via `GET /api/files/{id}/preview`, open / download / delete, tap to
 toggle chrome). Albums are deferred to a later phase.
+
+Implemented beyond the original MVP (feature `feature/admin-backup`):
+**Admin hub + Backup** (ADMIN only, §5.6) — an "Admin" section in Settings
+and a "Backup" item in the file browser's More-actions menu open the admin
+hub, whose first section is the Backup screen: scheduler/running badges +
+interval summary, "Run now" (all targets), per-target rows (enabled/probe
+badges, `user@host → remotePath`, last success/error) with Run/Test/Edit/
+Delete, and an add/edit target dialog (name read-only when editing). Polls
+`GET /status` every 5 s while the screen is resumed. User management and
+"viewing as"/all-files remain deferred — they plug into the hub as pure
+additions (one more section + route + screen).
 
 ---
 

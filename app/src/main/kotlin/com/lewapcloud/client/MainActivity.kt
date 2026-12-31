@@ -29,6 +29,8 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.lewapcloud.client.data.local.ShareInbox
 import com.lewapcloud.client.ui.RootViewModel
+import com.lewapcloud.client.ui.admin.AdminHubRoute
+import com.lewapcloud.client.ui.backup.BackupRoute
 import com.lewapcloud.client.ui.files.FileBrowserRoute
 import com.lewapcloud.client.ui.login.LoginRoute
 import com.lewapcloud.client.ui.photos.PhotoGalleryRoute
@@ -126,6 +128,12 @@ private fun LewapCloudNavHost() {
         }
         composable("search") {
             SearchRoute(navController)
+        }
+        composable("admin") {
+            AdminHubRoute(navController)
+        }
+        composable("admin/backup") {
+            BackupRoute(navController)
         }
         composable("share_upload") {
             ShareUploadRoute(navController)
