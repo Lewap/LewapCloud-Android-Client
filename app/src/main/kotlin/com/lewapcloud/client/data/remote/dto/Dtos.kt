@@ -60,3 +60,73 @@ data class UserDto(
     val role: String,
     val createdAt: String,
 )
+
+// --- Admin: backup (AGENTS.md §5.6) ---
+
+/** GET /api/admin/backup/status — scheduler state + per-target backup state. */
+@Serializable
+data class BackupStatusDto(
+    val schedulerEnabled: Boolean,
+    val running: Boolean,
+    val checkIntervalMs: Long,
+    val backupIntervalMs: Long,
+    val keepSnapshots: Int,
+    val targets: List<BackupTargetStatusDto> = emptyList(),
+)
+
+/**
+ * Per-target state inside [BackupStatusDto]; merged onto the target records
+ * from GET /targets by `name` (same as the web GUI).
+ */
+@Serializable
+data class BackupTargetStatusDto(
+    val name: String,
+    val host: String,
+    val port: Int,
+    val enabled: Boolean,
+    /** null = never probed. */
+    val lastProbeOk: Boolean? = null,
+    val lastProbeAt: String? = null,
+    val lastSuccess: String? = null,
+    val lastError: String? = null,
+    val lastErrorAt: String? = null,
+)
+
+/** A backup target record (GET /api/admin/backup/targets). */
+@Serializable
+data class BackupTargetDto(
+    val id: Long,
+    val name: String,
+    val host: String,
+    val port: Int,
+    val user: String,
+    val keyPath: String? = null,
+    val remotePath: String,
+    val enabled: Boolean,
+)
+
+/**
+ * POST/PUT body for target create/update. The name keys the backup state and
+ * remote snapshots, so it is immutable on PUT (the server rejects changes).
+ */
+@Serializable
+data class BackupTargetRequest(
+    val name: String,
+    val host: String,
+    val port: Int,
+    val user: String,
+    val keyPath: String,
+    val remotePath: String,
+    val enabled: Boolean,
+)
+
+/**
+ * POST /api/admin/backup/targets/{id}/test — the reachability probe result.
+ * Note: on failure the body is `{"ok": false, "error": "..."}`, NOT the
+ * uniform `{"error": ...}` shape (AGENTS.md §3 exception).
+ */
+@Serializable
+data class BackupTestResponse(
+    val ok: Boolean,
+    val error: String? = null,
+)

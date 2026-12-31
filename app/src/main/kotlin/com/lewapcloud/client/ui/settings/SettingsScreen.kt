@@ -108,6 +108,22 @@ fun SettingsRoute(
                         Text("Log out")
                     }
                 }
+
+                // Admin entry points (AGENTS.md §5.6): the server enforces
+                // admin rights anyway; hiding this for non-admins is UX.
+                if (session?.role == "ADMIN") {
+                    Spacer(Modifier.height(32.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(16.dp))
+                    Text("Admin", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { navController.navigate("admin") },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Admin panel")
+                    }
+                }
             }
         }
     }
