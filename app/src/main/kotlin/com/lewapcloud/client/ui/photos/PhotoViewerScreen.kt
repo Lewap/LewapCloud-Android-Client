@@ -376,7 +376,9 @@ private fun AlbumMembershipRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${membership.album.photoCount} photos",
+                text = with(membership.album.photoCount) {
+                    if (this == 1) "1 photo" else "$this photos"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
