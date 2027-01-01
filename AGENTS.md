@@ -266,6 +266,47 @@ records **by `name`** (the web GUI does the same). Timestamps are ISO-8601
 local strings without timezone — parse like `FileItem.createdAt` (§4). The
 client polls `GET /status` every 5 s while the backup screen is resumed.
 
+### 5.7 Albums
+
+Photo albums are logical, metadata-driven groupings of the caller's own image
+files (server feature `feature/photo-albums`). Photos are stored once in
+`files` and **never moved**; membership is many-to-many (`album_photos`), so
+one photo can belong to several albums. Deleting a photo removes it from
+every album; deleting an album keeps the photos. Albums are visible in the
+Photos tab only — not in the file browser. There is **no `ownerId`**: albums
+always belong to the caller, and another user's album is a **404**
+(existence-not-leaked, like files). All routes require the bearer token.
+
+| Endpoint | Request | Success | Errors |
+| -------- | ------- | ------- | ------ |
+| `GET /api/albums` | — | 200 `[AlbumResponse]` (newest first) | — |
+| `POST /api/albums` | body `{"name": "..."}` | 201 `Album` | 400 invalid name; 409 duplicate name (per user) |
+| `PUT /api/albums/{id}` | body `{"name": "..."}` | 200 `Album` | 400 invalid name; 404 not found / not owner; 409 duplicate |
+| `DELETE /api/albums/{id}` | — | 200 `{"message"}` — membership dropped, **photos survive** | 404 |
+| `GET /api/albums/{id}/photos` | query `page` (default 0), `size` (default 50) — newest **added** first; same clamping as §5.2 photos (short page = end) | 200 `[FileItem]` | 404 |
+| `POST /api/albums/{id}/photos` | body `{"fileId": N}` — file must be owned, not a folder, `image/*` | 200 `{"message"}` — **idempotent** (re-adding is a no-op, never 409) | 400 non-image/folder/missing fileId; 404 album or file not found / not owned |
+| `DELETE /api/albums/{id}/photos/{fileId}` | — (membership only; the photo survives) | 200 `{"message"}` | 404 not a member |
+
+`Album` (201/200 response of POST/PUT):
+
+```json
+{ "id": 1, "userId": 1, "name": "Holiday",
+  "createdAt": "2026-12-21T14:03:22.123", "updatedAt": "2026-12-21T14:03:22.123" }
+```
+
+`AlbumResponse` (GET /api/albums item) — `coverFileId` is the most recently
+added photo's id (render via the existing thumbnail endpoint); null for an
+empty album:
+
+```json
+{ "id": 1, "name": "Holiday", "photoCount": 12, "coverFileId": 345,
+  "createdAt": "2026-12-21T14:03:22.123" }
+```
+
+Album names use the same rules as file names (§5.5, `FileNameValidator`);
+uniqueness is per user (albums are flat). Timestamps parse like
+`FileItem.createdAt` (§4).
+
 ---
 
 ## 6. TLS / certificate trust (required)
@@ -365,7 +406,10 @@ Implemented beyond the original MVP (feature `feature/photo-gallery`):
 server-generated thumbnails + infinite scroll (`GET /api/files/photos`), and
 a fullscreen swipeable viewer (pager + pinch/double-tap zoom via `zoomable`,
 full-res via `GET /api/files/{id}/preview`, open / download / delete, tap to
-toggle chrome). Albums are deferred to a later phase.
+toggle chrome). Albums: the server API shipped with the server-side
+`feature/photo-albums` branch (§5.7); the client UI (album strip in the
+Photos tab, album detail, add/remove in the viewer) is still deferred to a
+later client phase.
 
 Implemented beyond the original MVP (feature `feature/admin-backup`):
 **Admin hub + Backup** (ADMIN only, §5.6) — an "Admin" section in Settings
