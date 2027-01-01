@@ -130,3 +130,34 @@ data class BackupTestResponse(
     val ok: Boolean,
     val error: String? = null,
 )
+
+// --- Albums (AGENTS.md §5.7) ---
+
+/** GET /api/albums item — album metadata with photo count and cover. */
+@Serializable
+data class AlbumResponseDto(
+    val id: Long,
+    val name: String,
+    val photoCount: Int,
+    /** Most recently added photo's id (render via the thumbnail endpoint); null when empty. */
+    val coverFileId: Long? = null,
+    val createdAt: String,
+)
+
+/** Album entity returned by POST/PUT /api/albums (create/rename). */
+@Serializable
+data class AlbumDto(
+    val id: Long,
+    val userId: Long,
+    val name: String,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+/** Body for album create/rename (POST/PUT /api/albums). */
+@Serializable
+data class AlbumRequest(val name: String)
+
+/** Body for POST /api/albums/{id}/photos — add a photo to an album. */
+@Serializable
+data class AddAlbumPhotoRequest(val fileId: Long)
