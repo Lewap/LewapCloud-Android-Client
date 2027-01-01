@@ -161,8 +161,20 @@ class PhotoViewerViewModel @Inject constructor(
             }
             when (result) {
                 is ApiResult.Success -> {
+                    // Flip the checkmark and adjust the row's count locally so
+                    // the open sheet stays in sync without re-probing albums.
+                    val delta = if (currentlyMember) -1 else 1
                     _memberships.value = _memberships.value.map {
-                        if (it.album.id == albumId) it.copy(isMember = !currentlyMember) else it
+                        if (it.album.id == albumId) {
+                            it.copy(
+                                isMember = !currentlyMember,
+                                album = it.album.copy(
+                                    photoCount = (it.album.photoCount + delta).coerceAtLeast(0),
+                                ),
+                            )
+                        } else {
+                            it
+                        }
                     }
                     if (currentlyMember &&
                         repository.state.value.scope == PhotoScope.Album(albumId)
