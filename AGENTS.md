@@ -406,10 +406,18 @@ Implemented beyond the original MVP (feature `feature/photo-gallery`):
 server-generated thumbnails + infinite scroll (`GET /api/files/photos`), and
 a fullscreen swipeable viewer (pager + pinch/double-tap zoom via `zoomable`,
 full-res via `GET /api/files/{id}/preview`, open / download / delete, tap to
-toggle chrome). Albums: the server API shipped with the server-side
-`feature/photo-albums` branch (§5.7); the client UI (album strip in the
-Photos tab, album detail, add/remove in the viewer) is still deferred to a
-later client phase.
+toggle chrome).
+
+Implemented beyond the original MVP (feature `feature/photo-albums`, client
+side): **Albums in the Photos tab** (§5.7) — a horizontal album strip above
+the grid (cover thumbnails + counts, "New album" card, create dialog with
+client-side name pre-validation); tapping an album opens a detail screen
+(same grid + infinite scroll via `GET /api/albums/{id}/photos`, rename /
+delete in the top bar — delete keeps the photos). The viewer's top bar gains
+an albums action opening a membership bottom sheet (checkmark per album,
+tap to add/remove; "New album…" creates and adds in one step). The sheet
+closes on pager page change; removing the last photo from the album the
+viewer is scoped to auto-pops the viewer (same as a delete).
 
 Implemented beyond the original MVP (feature `feature/admin-backup`):
 **Admin hub + Backup** (ADMIN only, §5.6) — an "Admin" section in Settings

@@ -33,6 +33,7 @@ import com.lewapcloud.client.ui.admin.AdminHubRoute
 import com.lewapcloud.client.ui.backup.BackupRoute
 import com.lewapcloud.client.ui.files.FileBrowserRoute
 import com.lewapcloud.client.ui.login.LoginRoute
+import com.lewapcloud.client.ui.photos.AlbumDetailRoute
 import com.lewapcloud.client.ui.photos.PhotoGalleryRoute
 import com.lewapcloud.client.ui.photos.PhotoViewerRoute
 import com.lewapcloud.client.ui.search.SearchRoute
@@ -116,6 +117,15 @@ private fun LewapCloudNavHost() {
         }
         composable("photos") {
             PhotoGalleryRoute(navController)
+        }
+        composable(
+            route = "photos/album/{albumId}",
+            arguments = listOf(navArgument("albumId") { type = NavType.StringType }),
+        ) { entry ->
+            // StringType + manual parse keeps the route version-proof (same
+            // convention as the viewer route); a malformed id pops back.
+            val albumId = entry.arguments?.getString("albumId")?.toLongOrNull()
+            AlbumDetailRoute(navController, albumId)
         }
         composable(
             route = "photos/viewer/{fileId}",

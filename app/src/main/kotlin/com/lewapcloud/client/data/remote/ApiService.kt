@@ -1,5 +1,9 @@
 package com.lewapcloud.client.data.remote
 
+import com.lewapcloud.client.data.remote.dto.AddAlbumPhotoRequest
+import com.lewapcloud.client.data.remote.dto.AlbumDto
+import com.lewapcloud.client.data.remote.dto.AlbumRequest
+import com.lewapcloud.client.data.remote.dto.AlbumResponseDto
 import com.lewapcloud.client.data.remote.dto.BackupStatusDto
 import com.lewapcloud.client.data.remote.dto.BackupTargetDto
 import com.lewapcloud.client.data.remote.dto.BackupTargetRequest
@@ -103,6 +107,47 @@ interface ApiService {
         @Query("q") q: String,
         @Query("ownerId") ownerId: Long? = null,
     ): List<FileItemDto>
+
+    // --- Albums (AGENTS.md §5.7; caller's own albums only, no ownerId) ---
+
+    /** The caller's albums, newest first, with photo counts and cover ids. */
+    @GET("api/albums")
+    suspend fun listAlbums(): List<AlbumResponseDto>
+
+    @POST("api/albums")
+    suspend fun createAlbum(@Body request: AlbumRequest): AlbumDto
+
+    @PUT("api/albums/{id}")
+    suspend fun renameAlbum(@Path("id") id: Long, @Body request: AlbumRequest): AlbumDto
+
+    /** Deletes the album and its memberships; the photos themselves survive. */
+    @DELETE("api/albums/{id}")
+    suspend fun deleteAlbum(@Path("id") id: Long): MessageResponse
+
+    /**
+     * An album's photos, most recently added first, paginated with the same
+     * clamping/short-page contract as [getPhotos].
+     */
+    @GET("api/albums/{id}/photos")
+    suspend fun getAlbumPhotos(
+        @Path("id") albumId: Long,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 50,
+    ): List<FileItemDto>
+
+    /** Idempotent: re-adding an existing member is a no-op, never 409. */
+    @POST("api/albums/{id}/photos")
+    suspend fun addPhotoToAlbum(
+        @Path("id") albumId: Long,
+        @Body request: AddAlbumPhotoRequest,
+    ): MessageResponse
+
+    /** Removes only the membership; the photo itself survives. */
+    @DELETE("api/albums/{id}/photos/{fileId}")
+    suspend fun removePhotoFromAlbum(
+        @Path("id") albumId: Long,
+        @Path("fileId") fileId: Long,
+    ): MessageResponse
 
     // --- Admin: backup (ADMIN only; AGENTS.md §5.6) ---
 

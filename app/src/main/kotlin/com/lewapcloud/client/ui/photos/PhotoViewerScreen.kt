@@ -2,6 +2,7 @@ package com.lewapcloud.client.ui.photos
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,17 +13,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BrokenImage
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import coil3.compose.SubcomposeAsyncImage
 import com.lewapcloud.client.data.remote.dto.FileItemDto
+import com.lewapcloud.client.data.repository.AlbumMembership
 import com.lewapcloud.client.ui.common.TransferProgressRow
 import com.lewapcloud.client.ui.common.downloadLabel
 import com.lewapcloud.client.ui.common.rememberDownloadAction
@@ -90,6 +98,9 @@ fun PhotoViewerRoute(
     // Viewer chrome (toolbar + info bar) visibility; toggled by tapping a photo.
     var uiVisible by remember { mutableStateOf(true) }
     var deleteTarget by remember { mutableStateOf<FileItemDto?>(null) }
+
+    // Album sheet (add/remove the on-screen photo's album memberships).
+    var showAlbumSheet by remember { mutableStateOf(false) }
 
     // Handles the WRITE_EXTERNAL_STORAGE request on API 26–28 before saving.
     val downloadAction = rememberDownloadAction(
@@ -137,6 +148,13 @@ fun PhotoViewerRoute(
 
     val currentPage = pagerState.currentPage
     val currentPhoto = photos.getOrNull(currentPage)
+
+    // The album sheet belongs to one photo: close it when the pager moves on,
+    // and (re)load the membership rows whenever it opens.
+    LaunchedEffect(currentPage) { showAlbumSheet = false }
+    LaunchedEffect(showAlbumSheet, currentPhoto?.id) {
+        if (showAlbumSheet && currentPhoto != null) viewModel.loadMemberships(currentPhoto.id)
+    }
 
     Scaffold(
         containerColor = Color.Black,
@@ -191,6 +209,7 @@ fun PhotoViewerRoute(
                                 pageIndex = currentPage + 1,
                                 pageCount = photos.size,
                                 onBack = { navController.popBackStack() },
+                                onAddToAlbum = { showAlbumSheet = true },
                                 onOpen = { viewModel.open(photo) },
                                 onDownload = { downloadAction(listOf(photo)) },
                                 onDelete = { deleteTarget = photo },
@@ -241,6 +260,134 @@ fun PhotoViewerRoute(
                 TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
             },
         )
+    }
+
+    currentPhoto?.let { photo ->
+        if (showAlbumSheet) {
+            AlbumMembershipSheet(
+                fileId = photo.id,
+                viewModel = viewModel,
+                onDismiss = { showAlbumSheet = false },
+            )
+        }
+    }
+}
+
+/**
+ * Bottom sheet listing every album with the photo's membership (checkmark).
+ * Tapping a row adds/removes the photo; "New album…" creates an album and
+ * adds the photo in one step (AGENTS.md §5.7).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AlbumMembershipSheet(
+    fileId: Long,
+    viewModel: PhotoViewerViewModel,
+    onDismiss: () -> Unit,
+) {
+    val memberships by viewModel.memberships.collectAsStateWithLifecycle()
+    val loading by viewModel.membershipsLoading.collectAsStateWithLifecycle()
+    var showNewAlbumDialog by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "Albums",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            when {
+                loading -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                }
+                memberships.isEmpty() -> Text(
+                    text = "No albums yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+                else -> memberships.forEach { membership ->
+                    AlbumMembershipRow(
+                        membership = membership,
+                        onClick = {
+                            viewModel.toggleMembership(
+                                membership.album.id,
+                                fileId,
+                                membership.isMember,
+                            )
+                        },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showNewAlbumDialog = true }
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.LibraryAdd,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "New album…",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            }
+        }
+    }
+
+    if (showNewAlbumDialog) {
+        AlbumNameDialog(
+            title = "New album",
+            confirmLabel = "Create",
+            onDismiss = { showNewAlbumDialog = false },
+            onConfirm = { viewModel.createAlbumWithPhoto(it, fileId) },
+        )
+    }
+}
+
+/** One album row in the membership sheet: name + count, checkmark when a member. */
+@Composable
+private fun AlbumMembershipRow(
+    membership: AlbumMembership,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = membership.album.name,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${membership.album.photoCount} photos",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (membership.isMember) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = "In album",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
@@ -294,12 +441,13 @@ private fun ZoomablePhoto(
     )
 }
 
-/** Translucent top toolbar: back, page indicator, open / download / delete. */
+/** Translucent top toolbar: back, page indicator, albums / open / download / delete. */
 @Composable
 private fun ViewerTopBar(
     pageIndex: Int,
     pageCount: Int,
     onBack: () -> Unit,
+    onAddToAlbum: () -> Unit,
     onOpen: () -> Unit,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
@@ -326,6 +474,13 @@ private fun ViewerTopBar(
             modifier = Modifier.padding(horizontal = 8.dp),
         )
         Box(modifier = Modifier.weight(1f))
+        IconButton(onClick = onAddToAlbum) {
+            Icon(
+                imageVector = Icons.Filled.LibraryAdd,
+                contentDescription = "Albums",
+                tint = Color.White,
+            )
+        }
         IconButton(onClick = onOpen, enabled = !opening) {
             if (opening) {
                 CircularProgressIndicator(
