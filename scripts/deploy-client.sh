@@ -20,11 +20,17 @@
 #                           connected device)
 #   --connect <ip[:port]>   adb: run `adb connect <ip[:port]>` first
 #                           (wireless debugging; default port 5555)
+#   --pair <ip:port>        adb: run `adb pair <ip:port>` — one-time
+#                           wireless-debugging pairing (prompts for the
+#                           6-digit code shown on the phone)
 #   --port <n>              serve: HTTP port to listen on (default: 8000)
 #   --no-build              skip the Gradle build; use the existing APK
 #   -h, --help              show this help
 #
 # Notes:
+#   - Wireless debugging (Android 11+) needs a one-time `--pair` before
+#     `--connect` will succeed; the pairing port differs from the connect
+#     port shown on the phone's Wireless debugging screen.
 #   - Builds the *debug* APK — the release build is unsigned and cannot be
 #     installed as-is. Add a signing config before shipping a release.
 #   - The app bundles the private CA (app/src/main/res/raw/lewapca.crt), so
@@ -48,16 +54,18 @@ STAGE_DIR="/tmp/opencode/lewapcloud-client-serve"
 METHOD="adb"
 SERIAL=""
 CONNECT=""
+PAIR=""
 PORT=8000
 DO_BUILD=true
 
-usage() { sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { awk 'NR==1 { next } /^#/ { sub(/^#[ ]?/, ""); print; next } { exit }' "$0"; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --method)   METHOD="$2"; shift 2 ;;
         --serial)   SERIAL="$2"; shift 2 ;;
         --connect)  CONNECT="$2"; shift 2 ;;
+        --pair)     PAIR="$2"; shift 2 ;;
         --port)     PORT="$2"; shift 2 ;;
         --no-build) DO_BUILD=false; shift ;;
         -h|--help)  usage; exit 0 ;;
@@ -68,6 +76,33 @@ done
 case "$METHOD" in adb|serve) ;; *) echo "error: --method must be adb or serve" >&2; exit 1 ;; esac
 
 step() { printf '\n==> %s\n' "$1"; }
+
+resolve_adb() {
+    if command -v adb >/dev/null 2>&1; then
+        ADB="$(command -v adb)"
+    elif [ -x "${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb" ]; then
+        ADB="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
+    else
+        echo "error: adb not found (install platform-tools or set ANDROID_HOME)" >&2
+        exit 1
+    fi
+}
+
+# --- wireless-debugging pairing (one-time, Android 11+) ---------------------
+if [ -n "$PAIR" ]; then
+    [ "$METHOD" = "adb" ] || { echo "error: --pair requires --method adb" >&2; exit 1; }
+    resolve_adb
+    step "Pairing with $PAIR — enter the 6-digit code shown on the phone"
+    "$ADB" pair "$PAIR"
+    echo
+    echo "Paired (one-time). Now connect and install:"
+    echo
+    echo "    $0 --connect <ip>:<connect-port>"
+    echo
+    echo "The connect port is shown under Settings -> Developer options ->"
+    echo "Wireless debugging; it differs from the pairing port you just used."
+    exit 0
+fi
 
 # --- build ------------------------------------------------------------------
 if $DO_BUILD; then
@@ -83,15 +118,7 @@ echo "apk: $APK_PATH ($(du -h "$APK_PATH" | cut -f1))"
 if [ "$METHOD" = "adb" ]; then
     # --- adb install ----------------------------------------------------------
     step "Installing via adb"
-    ADB=""
-    if command -v adb >/dev/null 2>&1; then
-        ADB="$(command -v adb)"
-    elif [ -x "${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb" ]; then
-        ADB="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
-    else
-        echo "error: adb not found (install platform-tools or set ANDROID_HOME)" >&2
-        exit 1
-    fi
+    resolve_adb
 
     if [ -n "$CONNECT" ]; then
         case "$CONNECT" in *:*) ;; *) CONNECT="$CONNECT:5555" ;; esac
@@ -101,8 +128,13 @@ if [ "$METHOD" = "adb" ]; then
 
     DEVICES="$("$ADB" devices | awk 'NR>1 && $2=="device" {print $1}')"
     if [ -z "$DEVICES" ]; then
-        echo "error: no adb device online. Enable USB debugging (or wireless" >&2
-        echo "       debugging and pass --connect <phone-ip>), then re-run." >&2
+        echo "error: no adb device online." >&2
+        echo "  USB:      enable USB debugging, accept the RSA prompt, re-run." >&2
+        echo "  Wireless: pair ONCE first (Android 11+):" >&2
+        echo "                $0 --pair <ip>:<pairing-port>" >&2
+        echo "    then re-run with --connect <ip>:<connect-port>. The pairing" >&2
+        echo "    and connect ports differ; both are under Developer options" >&2
+        echo "    -> Wireless debugging." >&2
         exit 1
     fi
     if [ -n "$SERIAL" ]; then

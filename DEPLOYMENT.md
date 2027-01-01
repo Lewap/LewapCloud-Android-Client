@@ -38,6 +38,20 @@ scripts/deploy-client.sh --connect 192.168.1.120 # wireless debugging
 scripts/deploy-client.sh --serial <serial>        # multiple devices
 ```
 
+**Wireless debugging caveat (Android 11+):** the phone refuses `adb connect`
+until it has been *paired* once with a 6-digit code, and the **pairing port
+differs from the connect port**. Pair first (Developer options → Wireless
+debugging → *Pair device with pairing code*):
+
+```bash
+scripts/deploy-client.sh --pair 192.168.1.120:<pairing-port>   # one-time
+scripts/deploy-client.sh --connect 192.168.1.120:<connect-port>
+```
+
+Both ports are shown under Developer options → Wireless debugging (the
+connect port is the one next to the IP; the pairing port appears in the
+pairing dialog). Pairing survives reboots; only the connect port may change.
+
 ### 2b. Via HTTP sideload (no adb)
 
 ```bash
