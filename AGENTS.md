@@ -317,23 +317,24 @@ bundle the CA cert:
 
 1. Copy `~/.lewapcloud/certs/ca.crt` into the app as
    `app/src/main/res/raw/lewapca.crt` (PEM).
-2. Declare it in `app/src/main/res/xml/network_security_config.xml`:
+2. Declare it in `app/src/main/res/xml/network_security_config.xml`. The app
+   uses a `<base-config>` (not per-host `<domain>` entries) because the server
+   URL is user-configurable and the server's LAN IP can change between
+   deploys — a base-config keeps the app working with any server URL without
+   rebuilding per IP:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-  <domain-config cleartextTrafficPermitted="false">
-    <!-- Add every host/IP the app may connect to; the server cert must
-         cover the same names (SANs). -->
-    <domain includeSubdomains="false">localhost</domain>
-    <domain includeSubdomains="false">10.0.2.2</domain>
-    <domain includeSubdomains="false">192.168.1.50</domain>  <!-- example LAN IP -->
+  <base-config cleartextTrafficPermitted="false">
     <trust-anchors>
       <certificates src="@raw/lewapca"/>
-      <!-- Include system CAs only if the server may later switch to a real
-           (public) certificate; otherwise omit to keep trust tight. -->
+      <!-- System CAs are included so the server can later switch to a real
+           (public) certificate without an app update; drop this line to
+           keep trust limited to the private CA. -->
+      <certificates src="system"/>
     </trust-anchors>
-  </domain-config>
+  </base-config>
 </network-security-config>
 ```
 
@@ -346,7 +347,10 @@ Certificate topology:
 - **Physical device on LAN**: use `https://<server-lan-ip>:8082` and
   regenerate the server cert with that IP: `./scripts/gen-certs.sh -i <lan-ip>`
   (in the server repo). The CA is reused; only the server cert changes, so the
-  bundled `ca.crt` stays valid.
+  bundled `ca.crt` stays valid. The server repo's `scripts/deploy-server.sh`
+  automates this (regenerates the cert with `--ip <phone-ip>`, copies it to
+  the Termux phone, restarts the server); see the server repo's
+  `DEPLOYMENT.md` for the full device-installation procedure.
 - The base URL is user-configurable (settings screen) because the server address
   changes between emulator/device/other networks.
 
