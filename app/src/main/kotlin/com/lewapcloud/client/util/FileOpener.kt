@@ -34,7 +34,7 @@ class FileOpener @Inject constructor(
                         ApiResult.Error("Download failed: empty response")
                     } else {
                         val file = writeToCache(body.byteStream(), name)
-                        openWithSystem(file, mimeType ?: guessMime(name))
+                        openWithSystem(file, effectiveMime(mimeType, name))
                         ApiResult.Success(Unit)
                     }
                 }

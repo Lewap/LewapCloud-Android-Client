@@ -62,7 +62,7 @@ class FileDownloader @Inject constructor(
         }
         val body = response.body() ?: return ApiResult.Error("Download failed: empty response")
         val name = sanitizeFileName(item.name)
-        val mime = item.mimeType ?: guessMime(name)
+        val mime = effectiveMime(item.mimeType, name)
         val total = item.size.takeIf { it > 0 }
             ?: response.raw().body?.contentLength()?.takeIf { it > 0 }
             ?: -1L

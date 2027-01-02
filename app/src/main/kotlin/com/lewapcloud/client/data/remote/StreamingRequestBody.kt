@@ -98,8 +98,22 @@ class StreamingRequestBody(
             uri: Uri,
             name: String,
             onProgress: ((Long) -> Unit)? = null,
+        ): MultipartBody.Part = asUploadPart(context, uri, name, mimeType(context, uri), onProgress)
+
+        /** Same as [asUploadPart] but with an explicit MIME type. Share uploads
+         *  must use this: the cached copy is a `file://` URI, and
+         *  `ContentResolver.getType()` returns null for those — the real type
+         *  was captured from the original content URI at ingest time. */
+        fun asUploadPart(
+            context: Context,
+            uri: Uri,
+            name: String,
+            mimeType: String?,
+            onProgress: ((Long) -> Unit)? = null,
         ): MultipartBody.Part {
-            val body = StreamingRequestBody(context, uri, mimeType(context, uri), onProgress)
+            val body = StreamingRequestBody(
+                context, uri, mimeType ?: "application/octet-stream", onProgress,
+            )
             return MultipartBody.Part.createFormData("file", name, body)
         }
     }
