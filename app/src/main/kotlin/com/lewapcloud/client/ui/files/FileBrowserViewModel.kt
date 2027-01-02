@@ -17,6 +17,7 @@ import com.lewapcloud.client.util.FileOpener
 import com.lewapcloud.client.util.NameValidator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +71,13 @@ class FileBrowserViewModel @Inject constructor(
     val state: StateFlow<FileBrowserUiState> = _state.asStateFlow()
 
     /**
+     * The in-flight folder listing. Cancelled whenever a newer navigation
+     * supersedes it, so a slow response for an older folder can't overwrite
+     * the current one (out-of-order guard).
+     */
+    private var loadJob: Job? = null
+
+    /**
      * ADMIN role gates the admin entry points (the file-browser "Backup"
      * menu item). The server enforces admin rights anyway — hiding is UX.
      */
@@ -87,7 +95,10 @@ class FileBrowserViewModel @Inject constructor(
 
     fun refresh() {
         val parentId = _state.value.currentParentId
-        viewModelScope.launch {
+        // Cancel any in-flight listing so a slow response for an older folder
+        // can't land after we've already navigated somewhere else.
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
             val result = apiCall { api.listFiles(parentId) }
             _state.update { s ->
@@ -104,21 +115,35 @@ class FileBrowserViewModel @Inject constructor(
 
     fun openFolder(item: FileItemDto) {
         if (!item.isFolder) return
-        _state.update { it.copy(crumbs = it.crumbs + Crumb(item.id, item.name), selection = emptySet()) }
+        // Clear the old listing so stale rows are neither shown nor tappable
+        // while the new folder loads. Otherwise fast taps on the still-visible
+        // rows of the previous folder append duplicate crumbs (e.g.
+        // Home / Documents / Documents / …) before the server responds.
+        _state.update {
+            it.copy(
+                crumbs = it.crumbs + Crumb(item.id, item.name),
+                items = emptyList(),
+                selection = emptySet(),
+            )
+        }
         refresh()
     }
 
     /** Navigate back to the breadcrumb at [index] (0 = root). */
     fun navigateToCrumb(index: Int) {
         if (index >= _state.value.crumbs.size - 1) return
-        _state.update { it.copy(crumbs = it.crumbs.take(index + 1), selection = emptySet()) }
+        _state.update {
+            it.copy(crumbs = it.crumbs.take(index + 1), items = emptyList(), selection = emptySet())
+        }
         refresh()
     }
 
     /** @return true when the stack was popped (caller should not exit). */
     fun goUp(): Boolean {
         if (!_state.value.canGoUp) return false
-        _state.update { it.copy(crumbs = it.crumbs.dropLast(1), selection = emptySet()) }
+        _state.update {
+            it.copy(crumbs = it.crumbs.dropLast(1), items = emptyList(), selection = emptySet())
+        }
         refresh()
         return true
     }
