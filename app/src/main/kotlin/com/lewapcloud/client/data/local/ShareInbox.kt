@@ -3,6 +3,7 @@ package com.lewapcloud.client.data.local
 import android.content.Context
 import android.content.Intent
 import com.lewapcloud.client.ui.files.MAX_UPLOAD_BYTES
+import com.lewapcloud.client.util.effectiveMime
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,7 +104,9 @@ class ShareInbox @Inject constructor(
             resolver.openInputStream(uri)?.use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             } ?: error("Cannot open $uri")
-            SharedFile(target, name, resolver.getType(uri) ?: "application/octet-stream", target.length())
+            // Providers sometimes report no type (or a generic one); fall back
+            // to the extension so the upload carries a usable MIME type.
+            SharedFile(target, name, effectiveMime(resolver.getType(uri), name), target.length())
         }.getOrNull()
         if (copied == null) {
             target.delete()

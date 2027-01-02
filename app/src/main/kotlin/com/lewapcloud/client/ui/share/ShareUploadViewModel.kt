@@ -204,7 +204,7 @@ class ShareUploadViewModel @Inject constructor(
             }
             updateFile(index) { it.copy(status = ShareFileStatus.UPLOADING, sentBytes = 0L, error = null) }
             val part = StreamingRequestBody.asUploadPart(
-                context, Uri.fromFile(file.cachedFile), file.displayName,
+                context, Uri.fromFile(file.cachedFile), file.displayName, file.mimeType,
             ) { sent ->
                 updateFile(index) { it.copy(sentBytes = sent) }
             }
@@ -272,7 +272,7 @@ class ShareUploadViewModel @Inject constructor(
                         it.copy(status = ShareFileStatus.UPLOADING, sentBytes = 0L, error = null)
                     }
                     val part = StreamingRequestBody.asUploadPart(
-                        context, Uri.fromFile(file.cachedFile), name,
+                        context, Uri.fromFile(file.cachedFile), name, file.mimeType,
                     ) { sent ->
                         updateFile(conflict.fileIndex) { it.copy(sentBytes = sent) }
                     }

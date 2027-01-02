@@ -75,6 +75,7 @@ import com.lewapcloud.client.ui.common.TransferProgressRow
 import com.lewapcloud.client.ui.common.downloadLabel
 import com.lewapcloud.client.ui.common.rememberDownloadAction
 import com.lewapcloud.client.util.FileFormat
+import com.lewapcloud.client.util.effectiveMime
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -237,6 +238,19 @@ fun FileBrowserRoute(
             if (state.loading && state.items.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
+                }
+            } else if (state.items.isEmpty() && state.error != null) {
+                // The folder listing failed (and nothing stale is left to show)
+                // — surface the error instead of pretending the folder is empty.
+                Box(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        state.error.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             } else if (state.items.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -481,14 +495,19 @@ private fun FileRow(
     }
 }
 
-private fun iconFor(item: FileItemDto) = when {
-    item.isFolder -> Icons.Filled.Folder
-    else -> when {
-        item.mimeType?.startsWith("image/") == true -> Icons.Filled.Image
-        item.mimeType?.startsWith("video/") == true -> Icons.Filled.PlayArrow
-        item.mimeType?.startsWith("audio/") == true -> Icons.Filled.MusicNote
-        item.mimeType == "application/pdf" -> Icons.Filled.PictureAsPdf
-        item.mimeType?.startsWith("text/") == true -> Icons.Filled.Description
+/** Shared by the file browser and search result rows. */
+internal fun iconFor(item: FileItemDto): androidx.compose.ui.graphics.vector.ImageVector {
+    if (item.isFolder) return Icons.Filled.Folder
+    // effectiveMime falls back to the file extension when the stored type is
+    // missing or a generic octet-stream (e.g. files shared in before the
+    // share-upload MIME fix), so icons stay correct for those too.
+    val mime = effectiveMime(item.mimeType, item.name)
+    return when {
+        mime.startsWith("image/") -> Icons.Filled.Image
+        mime.startsWith("video/") -> Icons.Filled.PlayArrow
+        mime.startsWith("audio/") -> Icons.Filled.MusicNote
+        mime == "application/pdf" -> Icons.Filled.PictureAsPdf
+        mime.startsWith("text/") -> Icons.Filled.Description
         else -> Icons.Filled.InsertDriveFile
     }
 }

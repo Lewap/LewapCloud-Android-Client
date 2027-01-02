@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +66,16 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             LewapCloudTheme {
+                // Workaround for a platform bug (Google IssueTracker 227926002):
+                // when the activity is launched via an intent — e.g. from a share
+                // sheet — the window never receives its first frame until the first
+                // touch on affected devices/ROMs, so the screen looks frozen. The
+                // window's insets are never consumed, so no frame is scheduled.
+                // Reading the scaffold's content window insets forces the insets to
+                // be consumed, which schedules the first frame. Confirmed fix on
+                // multiple devices; wrapping the NavHost in a Scaffold is the
+                // equivalent but less reliable.
+                ScaffoldDefaults.contentWindowInsets
                 Surface(modifier = Modifier.fillMaxSize()) {
                     LewapCloudNavHost()
                 }
@@ -82,8 +93,13 @@ private fun LewapCloudNavHost() {
 
     // Global guard: whenever the session disappears (explicit logout or a
     // 401 caught by AuthInterceptor), fall back to the login screen.
+    // Skipped while the splash is the current destination: the splash's own
+    // LaunchedEffect routes to login once validation finishes, and popping the
+    // splash here would cancel the in-flight share ingest — which has already
+    // cleared ShareInbox.storedIntent — losing the shared files.
     LaunchedEffect(session, isLoaded) {
-        if (isLoaded && session == null && navController.currentDestination?.route != "login") {
+        val route = navController.currentDestination?.route
+        if (isLoaded && session == null && route != "login" && route != "splash") {
             navController.navigate("login") {
                 popUpTo(navController.graph.id) { inclusive = true }
             }

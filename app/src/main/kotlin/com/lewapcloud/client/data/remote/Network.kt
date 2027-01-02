@@ -1,6 +1,7 @@
 package com.lewapcloud.client.data.remote
 
 import com.lewapcloud.client.data.remote.dto.ApiErrorResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -67,6 +68,10 @@ private val errorJson = Json { ignoreUnknownKeys = true }
 /** Runs an API call and maps failures to a human-readable message. */
 suspend fun <T> apiCall(block: suspend () -> T): ApiResult<T> = try {
     ApiResult.Success(block())
+} catch (e: CancellationException) {
+    // Never swallow cancellation: doing so would break structured concurrency
+    // and let a cancelled (superseded) fetch still write stale state.
+    throw e
 } catch (e: HttpException) {
     ApiResult.Error(httpErrorMessage(e), e.code())
 } catch (e: java.io.IOException) {

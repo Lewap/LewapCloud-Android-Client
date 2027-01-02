@@ -61,6 +61,7 @@ import com.lewapcloud.client.data.remote.dto.FileItemDto
 import com.lewapcloud.client.ui.common.TransferProgressRow
 import com.lewapcloud.client.ui.common.downloadLabel
 import com.lewapcloud.client.ui.common.rememberDownloadAction
+import com.lewapcloud.client.ui.files.iconFor
 import com.lewapcloud.client.util.FileFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,15 +213,7 @@ private fun SearchResultRow(
             )
         } else {
             Icon(
-                imageVector = when {
-                    item.isFolder -> Icons.Filled.Folder
-                    item.mimeType?.startsWith("image/") == true -> Icons.Filled.Image
-                    item.mimeType?.startsWith("video/") == true -> Icons.Filled.PlayArrow
-                    item.mimeType?.startsWith("audio/") == true -> Icons.Filled.MusicNote
-                    item.mimeType == "application/pdf" -> Icons.Filled.PictureAsPdf
-                    item.mimeType?.startsWith("text/") == true -> Icons.Filled.Description
-                    else -> Icons.Filled.InsertDriveFile
-                },
+                imageVector = iconFor(item),
                 contentDescription = null,
                 tint = if (item.isFolder) {
                     MaterialTheme.colorScheme.primary
